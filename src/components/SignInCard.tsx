@@ -18,6 +18,14 @@ export type FirebaseWebConfig = {
 type FirebaseAuth = typeof import("firebase/auth");
 type LoadedFirebase = { auth: Auth; fb: FirebaseAuth };
 
+function googleProvider(fb: FirebaseAuth) {
+  const provider = new fb.GoogleAuthProvider();
+  // Always show Google's account chooser so signing out on a single-account
+  // browser (e.g. iPad Safari) doesn't silently re-authenticate the same account.
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
+
 // In-app browsers (Messenger, Instagram, etc.) run a sandboxed WebKit view that
 // Google's OAuth refuses to serve and whose storage is partitioned from the
 // system browser — sign-in cannot work there. Detection is shared with the
@@ -103,7 +111,7 @@ export default function SignInCard({
       const l = loaded.current;
       if (l && firebaseConfig?.authDomain === window.location.host) {
         void l.fb
-          .signInWithRedirect(l.auth, new l.fb.GoogleAuthProvider())
+          .signInWithRedirect(l.auth, googleProvider(l.fb))
           .catch(() => {
             setError(t("popupBlocked"));
             setBusy(false);
@@ -149,7 +157,7 @@ export default function SignInCard({
     if (isStandaloneDisplay() && firebaseConfig.authDomain === window.location.host) {
       try {
         const l = loaded.current ?? (await loadFirebase());
-        await l.fb.signInWithRedirect(l.auth, new l.fb.GoogleAuthProvider());
+        await l.fb.signInWithRedirect(l.auth, googleProvider(l.fb));
       } catch (err) {
         showError(err);
       }
@@ -161,7 +169,7 @@ export default function SignInCard({
     const ready = loaded.current;
     if (ready) {
       try {
-        const credential = await ready.fb.signInWithPopup(ready.auth, new ready.fb.GoogleAuthProvider());
+        const credential = await ready.fb.signInWithPopup(ready.auth, googleProvider(ready.fb));
         await exchangeSession(ready, credential.user);
       } catch (err) {
         showError(err);
@@ -173,7 +181,7 @@ export default function SignInCard({
     // try the popup. Redirect is deliberately avoided — it fails on iOS.
     try {
       const fresh = await loadFirebase();
-      const credential = await fresh.fb.signInWithPopup(fresh.auth, new fresh.fb.GoogleAuthProvider());
+      const credential = await fresh.fb.signInWithPopup(fresh.auth, googleProvider(fresh.fb));
       await exchangeSession(fresh, credential.user);
     } catch (err) {
       showError(err);
