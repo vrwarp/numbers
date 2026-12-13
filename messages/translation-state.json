@@ -311,6 +311,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "NavBar.installApp": {
+    "source": "Install app",
+    "context": "Account dropdown menu item, above 'Report a problem'. Opens the browser's Add to Home Screen / PWA install dialog for Numbers.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "NavBar.reportProblem": {
     "source": "Report a problem",
     "zh-Hans": "machine",
@@ -9229,6 +9235,12 @@
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
+  "Notifications.iosInstall.visualGuide": {
+    "source": "Show visual guide",
+    "context": "Secondary button beside 'I’ve added it' in the iOS push-notification install card. Opens a visual step-by-step Share → Add to Home Screen walkthrough.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
   "Notifications.iosInstall.marked": {
     "source": "Great — continue in the installed app.",
     "context": "Confirmation after tapping 'I've added it' — continue inside the installed app.",
@@ -9944,6 +9956,11 @@
   },
   "Feedback.annotate.hint": {
     "source": "Drag to black out private details, or draw to point at the problem.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "PwaInstall.description": {
+    "source": "Install Numbers for quick receipt capture and push notifications.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   }
