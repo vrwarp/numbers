@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 export function GET() {
   const canary = isCanary();
   const manifest = {
+    id: "/",
     name: canary ? "Numbers (Canary) — CFCC Reimbursements" : "Numbers — CFCC Reimbursements",
     short_name: canary ? "Numbers 🐤" : "Numbers",
     description: "Snap church receipts now, submit reimbursement claims later.",

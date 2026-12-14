@@ -35,6 +35,7 @@
     "record:embeddings": "tsx scripts/record-embedding-fixtures.ts"
   },
   "dependencies": {
+    "@khmyznikov/pwa-install": "^0.7.0",
     "@modelcontextprotocol/sdk": "^1.26.0",
     "@napi-rs/canvas": "^1.0.2",
     "@paralleldrive/cuid2": "^3.3.0",

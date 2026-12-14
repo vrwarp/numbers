@@ -13,6 +13,7 @@ import {
   type PushClientConfig,
   type TokenResponse,
 } from "@/lib/push-client";
+import { openPwaInstall } from "@/lib/pwa-install";
 
 /**
  * Profile → Notifications card (docs/NOTIFICATIONS_DESIGN.md §8): the
@@ -329,9 +330,19 @@ export default function NotificationsCard({ pushConfig }: { pushConfig: PushClie
           </ol>
           <p className="mt-2 text-xs text-stone-500">{t("iosInstall.note")}</p>
           {!installMarked ? (
-            <button type="button" className="btn-primary mt-2" onClick={() => void markInstalled()}>
-              {t("iosInstall.started")}
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-primary" onClick={() => void markInstalled()}>
+                {t("iosInstall.started")}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => openPwaInstall({ howTo: true, force: true })}
+                data-testid="ios-install-guide"
+              >
+                {t("iosInstall.visualGuide")}
+              </button>
+            </div>
           ) : (
             <p className="mt-2 text-xs font-semibold text-emerald-700" role="status">
               {t("iosInstall.marked")}

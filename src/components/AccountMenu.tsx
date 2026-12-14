@@ -8,6 +8,11 @@ import LocaleSwitcher from "./LocaleSwitcher";
 import { navBadgeId, navTestId, type NavLink } from "./NavTabs";
 import { signOut } from "@/lib/sign-out";
 import { openFeedback } from "@/lib/feedback/open";
+import {
+  isPwaInstallAvailable,
+  openPwaInstall,
+  subscribePwaInstallAvailability,
+} from "@/lib/pwa-install";
 
 /**
  * The account cluster — Profile, language, sign out — behind one top-right
@@ -40,7 +45,13 @@ export default function AccountMenu({
   const t = useTranslations("NavBar");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [canInstall, setCanInstall] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setCanInstall(isPwaInstallAvailable());
+    return subscribePwaInstallAvailability(setCanInstall);
+  }, []);
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -176,6 +187,19 @@ export default function AccountMenu({
               / Admin moved to the /manage hub (the "Manage" nav tab, which
               overflows into this menu on narrow widths). */}
           <div className="my-1 h-px bg-stone-100" />
+          {canInstall ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                openPwaInstall();
+              }}
+              className={itemClass}
+              data-testid="nav-install-app"
+            >
+              {t("installApp")}
+            </button>
+          ) : null}
           {/* Feedback / bug report — the primary, discoverable entry point
               (docs/FEEDBACK_DESIGN.md). No floating button: it would collide
               with the claim's sticky action bar. */}

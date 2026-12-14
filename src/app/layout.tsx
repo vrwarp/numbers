@@ -16,6 +16,7 @@ import NavBar from "@/components/NavBar";
 import DeviceRequestsBanner from "@/components/esign/DeviceRequestsBanner";
 import NotificationsRuntime from "@/components/notifications/NotificationsRuntime";
 import FeedbackRuntime from "@/components/feedback/FeedbackRuntime";
+import PwaInstallRuntime from "@/components/PwaInstallRuntime";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [t, tb] = await Promise.all([getTranslations("Meta"), getTranslations("Brand")]);
@@ -85,6 +86,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             />
           )}
           {user && <FeedbackRuntime buildSha={configValue("BUILD_SHA") ?? ""} />}
+          {user && (
+            <PwaInstallRuntime
+              themeColor={isCanary() ? CANARY_THEME_COLOR : DEFAULT_THEME_COLOR}
+            />
+          )}
           <main className="mx-auto max-w-6xl py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">{children}</main>
         </NextIntlClientProvider>
       </body>
