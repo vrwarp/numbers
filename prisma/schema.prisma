@@ -198,6 +198,9 @@ model Reimbursement {
   decidedAt   DateTime?
   paidAt      DateTime?
   checkNumber String    @default("")
+  // Owner filed the printed form and tucked the claim away (list tidying only,
+  // orthogonal to status). Set only while `generated`; revert/submit clear it.
+  archivedAt  DateTime?
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
   lineItems   LineItem[]

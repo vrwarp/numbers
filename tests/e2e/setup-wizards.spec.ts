@@ -48,6 +48,12 @@ test("push wizard: walk every step, each test passes, finish", async ({ page }, 
   await page.getByTestId("wizard-launch-push").click();
   await expect(page.getByTestId("wizard-push")).toBeVisible();
 
+  // A slow config re-read between steps must not wipe what is typed next.
+  await page.route("**/api/admin/config", async (route) => {
+    if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 750));
+    await route.continue();
+  });
+
   // Step 1 (keys) — dry run resolves to the mock check.
   await expect(page.getByTestId("wizard-progress")).toHaveText(/1.*3/);
   await page.getByTestId("wizard-test").click();

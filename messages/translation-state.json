@@ -9963,5 +9963,53 @@
     "source": "Install Numbers for quick receipt capture and push notifications.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
+  },
+  "Claims.allArchived": {
+    "source": "All your claims are archived.",
+    "context": "Claims page: shown in place of the main list when every claim is in the Archived section below.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Claims.archivedSection": {
+    "source": "Archived ({count})",
+    "context": "Claims page: heading of the collapsed section holding claims the user archived after turning in the paper form. count = number of claims.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archive": {
+    "source": "Archive",
+    "context": "Action-bar button on a printed (generated) claim, beside Revert to draft; a verb: move the finished claim out of the main list. Reversible, deletes nothing. Same term as Claims.archivedSection.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.unarchive": {
+    "source": "Unarchive",
+    "context": "Action-bar button that replaces Review.archive on an archived claim; a verb: put it back in the main claims list.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archivedPill": {
+    "source": "Archived",
+    "context": "One-word pill beside the claim's status pill: the user archived this claim. Same term as Claims.archivedSection.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archivedHint": {
+    "source": "Archived. It stays on file, out of your main claims list.",
+    "context": "Action-bar hint on an archived claim, replaces Review.generatedFrozen: nothing was deleted, it just moved out of the main list.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archiveFailed": {
+    "source": "Couldn’t update the archive setting",
+    "context": "Fallback error when archiving OR unarchiving a claim fails.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.onlyGeneratedArchivable": {
+    "source": "Only claims marked “Ready to submit” can be archived",
+    "context": "409 error when archiving a draft or e-signed claim. Quotes the Common.status.generated label verbatim.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
   }
 }

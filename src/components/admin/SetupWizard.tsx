@@ -212,8 +212,11 @@ export default function SetupWizard({
         setDone(true);
         onConfigured();
       } else {
+        // Re-read so freshly-saved secrets show their "set" state. Must finish
+        // BEFORE the next step shows: load() resets the draft, which would wipe
+        // anything already typed there.
+        await load();
         setStepIdx((i) => i + 1);
-        await load(); // re-read so freshly-saved secrets show their "set" state
       }
     } catch (err) {
       setError(thrown(err, t("saveFailed")));

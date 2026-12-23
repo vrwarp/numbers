@@ -110,7 +110,8 @@ export async function esignSetupSnapshot(userId: string): Promise<EsignSetupSnap
   if (identityStatus === "attested") {
     if (nudges.closureShown) return base;
     const parked = await prisma.reimbursement.findFirst({
-      where: { userId, status: "generated" },
+      // An archived claim was filed on paper — not waiting for a signature.
+      where: { userId, status: "generated", archivedAt: null },
       orderBy: { createdAt: "desc" },
       select: { id: true, totalCents: true, createdAt: true },
     });

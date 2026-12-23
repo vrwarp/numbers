@@ -88,6 +88,7 @@ export const QUOTED_IN: readonly { message: string; quotes: string; strip?: stri
   { message: "Shoebox.step2", quotes: "Shoebox.newClaim", strip: "✨ " },
   { message: "Review.multiHint", quotes: "Review.modeOne" },
   { message: "Review.revertConfirm", quotes: "Common.status.processed" },
+  { message: "Errors.onlyGeneratedArchivable", quotes: "Common.status.generated" },
   // E-sign: dialog/page titles restate the button that opened them (minus
   // the button's emoji prefix).
   { message: "Esign.submitDialogTitle", quotes: "Esign.submitForApproval", strip: "✍️ " },

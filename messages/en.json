@@ -129,7 +129,9 @@
     "searchPill": "Search claims…",
     "subtitlePaper": "Draft claims need review; claims marked “Ready to submit” can be printed.",
     "subtitleSetup": "Draft claims need review; claims marked “Ready to submit” can be printed — or e-signed once you <link>set up signing</link>.",
-    "subtitlePending": "Draft claims need review; claims marked “Ready to submit” can be printed — or e-signed after you're <link>confirmed in person</link> at church."
+    "subtitlePending": "Draft claims need review; claims marked “Ready to submit” can be printed — or e-signed after you're <link>confirmed in person</link> at church.",
+    "allArchived": "All your claims are archived.",
+    "archivedSection": "Archived ({count})"
   },
   "Profile": {
     "title": "Profile",
@@ -454,7 +456,12 @@
     "esignSetupCalloutRevoked": "Your signing identity was turned off. See your profile for details.",
     "esignSetupCalloutPaper": "You can still hand this claim in on paper — download the PDF now and print it at church or wherever's easy.",
     "esignSetupCalloutCta": "Set up signing",
-    "esignSetupCalloutQrCta": "Show your QR code"
+    "esignSetupCalloutQrCta": "Show your QR code",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archivedPill": "Archived",
+    "archivedHint": "Archived. It stays on file, out of your main claims list.",
+    "archiveFailed": "Couldn’t update the archive setting"
   },
   "Esign": {
     "submitForApproval": "✍️ Submit for approval",
@@ -974,7 +981,8 @@
     "catalogDraftStale": "The item was deleted since this change was proposed",
     "catalogDraftConflict": "The item changed since this change was proposed",
     "feedbackRoleRequired": "You do not have the admin role required to view feedback",
-    "feedbackNotFound": "Feedback report not found"
+    "feedbackNotFound": "Feedback report not found",
+    "onlyGeneratedArchivable": "Only claims marked “Ready to submit” can be archived"
   },
   "AddReceipts": {
     "title": "Add receipts to this claim",

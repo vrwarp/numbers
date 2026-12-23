@@ -160,6 +160,7 @@ function claimSummaryDto(c: {
   submittedAt: Date | null;
   decidedAt: Date | null;
   paidAt: Date | null;
+  archivedAt: Date | null;
   _count?: { lineItems: number; receipts: number };
 }) {
   return {
@@ -180,6 +181,8 @@ function claimSummaryDto(c: {
     submittedAt: c.submittedAt?.toISOString() ?? null,
     decidedAt: c.decidedAt?.toISOString() ?? null,
     paidAt: c.paidAt?.toISOString() ?? null,
+    // Set = the owner filed the printed form and archived the claim.
+    archivedAt: c.archivedAt?.toISOString() ?? null,
   };
 }
 

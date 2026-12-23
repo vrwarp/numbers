@@ -98,6 +98,7 @@ interface Claim {
   submitSeq: number;
   submittedAt?: string | null;
   checkNumber: string;
+  archivedAt: string | null;
   // Single-ministry mode: claimMinistry/claimEvent mirror onto every active
   // row (the server fans out on PATCH); rows keep their own values as the
   // source of truth for the PDF.
@@ -468,6 +469,7 @@ export default function ReviewClaim({
     | null
   >(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   useModalDismiss(modeSwitchRef, () => setModeSwitchPrompt(null), modeSwitchPrompt !== null);
 
   useEffect(() => {
@@ -1112,6 +1114,23 @@ export default function ReviewClaim({
     await load();
   }
 
+  // No confirm dialog: archiving is reversible in one tap from the same button.
+  async function toggleArchived() {
+    setArchiveBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/reimbursements/${claim!.id}/archive`, {
+        method: claim!.archivedAt ? "DELETE" : "POST",
+      });
+      if (!res.ok) setError(apiError(await res.json().catch(() => null), t("archiveFailed")));
+      await load();
+    } catch {
+      setError(t("archiveFailed"));
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
   function removeReceipt(receiptId: string) {
     setPendingConfirm({ kind: "remove", receiptId });
   }
@@ -1187,7 +1206,7 @@ export default function ReviewClaim({
         <h1 className="keyboard-smooth text-2xl font-bold short:text-lg">
           {t("title")}{" "}
           <span
-            className={`ml-1 align-middle rounded-full px-3 py-1 text-xs font-semibold ${
+            className={`ml-1 inline-block whitespace-nowrap align-middle rounded-full px-3 py-1 text-xs font-semibold ${
               STATUS_STYLES[claim.status] ?? STATUS_STYLES.generated
             }`}
             data-testid="claim-status"
@@ -1196,6 +1215,14 @@ export default function ReviewClaim({
               ? tStatus("draft")
               : tStatus(STATUS_KEYS.find((k) => k === claim.status) ?? "generated")}
           </span>
+          {claim.archivedAt && (
+            <span
+              className="ml-1 inline-block whitespace-nowrap align-middle rounded-full bg-stone-200 px-3 py-1 text-xs font-semibold text-stone-700"
+              data-testid="claim-archived"
+            >
+              {t("archivedPill")}
+            </span>
+          )}
         </h1>
         <div className="collapse-short">
           <p className="text-sm text-stone-500">{t("instruction")}</p>
@@ -1599,7 +1626,11 @@ export default function ReviewClaim({
           ) : null
         ) : (
           <span className="text-sm text-stone-500">
-            {claim.status === "generated" ? t("generatedFrozen") : t("underSignatureFrozen")}
+            {claim.archivedAt
+              ? t("archivedHint")
+              : claim.status === "generated"
+                ? t("generatedFrozen")
+                : t("underSignatureFrozen")}
           </span>
         )}
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:gap-3">
@@ -1637,6 +1668,16 @@ export default function ReviewClaim({
               data-testid="revert-claim"
             >
               {t("revert")}
+            </button>
+          )}
+          {claim.status === "generated" && (
+            <button
+              className="btn-secondary !px-3 sm:!px-4"
+              onClick={toggleArchived}
+              disabled={archiveBusy}
+              data-testid="archive-claim"
+            >
+              {claim.archivedAt ? t("unarchive") : t("archive")}
             </button>
           )}
           {/* Finish group behind a divider. Print is the paper path — the sole

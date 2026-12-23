@@ -51,7 +51,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
         // approverUserId is mirror routing for the (now void) submission;
         // packetSha256/ledger fields stay — they are provenance for the
         // retained signed archives.
-        data: { status: "draft", approverUserId: null, pendingActionsJson: "{}" },
+        data: { status: "draft", approverUserId: null, pendingActionsJson: "{}", archivedAt: null },
       }),
       prisma.receipt.updateMany({
         where: { id: { in: releasable } },
