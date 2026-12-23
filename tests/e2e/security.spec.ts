@@ -288,6 +288,80 @@ test("revert to draft unfreezes a generated claim and its receipts", async ({ pa
   expect((await page.request.post(`/api/reimbursements/${claimId}/pdf`)).status()).toBe(200);
 });
 
+test("a printed claim archives, unarchives, and leaves the archive on revert", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await signInAs(page, `archiver-${testInfo.project.name}@example.com`, "Archiver");
+  await completeProfile(page);
+  await page.goto("/");
+  await uploadReceipts(page, [await makeReceiptFixture("archive-me.jpg")]);
+  await page.locator('[data-testid^="receipt-card-"]').first().click();
+  await page.getByTestId("generate-claim").click();
+  await page.waitForURL(/\/claims\/[^/]+$/, { timeout: 30_000 });
+  const claimId = page.url().match(/claims\/([^/]+)/)![1];
+  const archiveUrl = `/api/reimbursements/${claimId}/archive`;
+  const getClaim = async () =>
+    (await (await page.request.get(`/api/reimbursements/${claimId}`)).json()).reimbursement;
+
+  // Drafts can't be archived, and the UI doesn't offer it.
+  expect((await page.request.post(archiveUrl)).status()).toBe(409);
+  await expect(page.getByTestId("archive-claim")).toHaveCount(0);
+
+  const item = (await getClaim()).lineItems[0];
+  await page.request.patch(`/api/line-items/${item.id}`, {
+    data: { ministry: "General Fund", isVerified: true },
+  });
+  expect((await page.request.post(`/api/reimbursements/${claimId}/pdf`)).status()).toBe(200);
+
+  // Another member gets a 404.
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await signInAs(otherPage, `archive-snoop-${testInfo.project.name}@example.com`, "Snoop");
+  expect((await otherPage.request.post(archiveUrl)).status()).toBe(404);
+  expect((await otherPage.request.delete(archiveUrl)).status()).toBe(404);
+  await other.close();
+
+  // Archive through the UI: status and receipts are untouched.
+  await page.goto(`/claims/${claimId}`);
+  await page.getByTestId("archive-claim").click();
+  await expect(page.getByTestId("claim-archived")).toBeVisible();
+  await expect(page.getByTestId("claim-status")).toHaveText("Ready to submit");
+  const { receipts } = await (await page.request.get("/api/receipts")).json();
+  expect(receipts[0].status).toBe("processed");
+
+  // The list tucks it into the collapsed section.
+  const row = page.getByTestId(`claim-${claimId}`);
+  await page.goto("/claims");
+  await expect(page.getByTestId("archived-claims")).toBeVisible();
+  await expect(row).toBeHidden();
+  await page.getByTestId("archived-claims").locator("summary").click();
+  await row.click();
+
+  // Unarchive brings it back to the main list.
+  await page.getByTestId("archive-claim").click();
+  await expect(page.getByTestId("claim-archived")).toHaveCount(0);
+  await page.goto("/claims");
+  await expect(page.getByTestId("archived-claims")).toHaveCount(0);
+  await expect(row).toBeVisible();
+
+  // Repeats are no-ops (one audit event each); revert clears the flag.
+  expect((await page.request.post(archiveUrl)).status()).toBe(200);
+  const { archivedAt } = await getClaim();
+  expect((await page.request.post(archiveUrl)).status()).toBe(200);
+  expect((await getClaim()).archivedAt).toBe(archivedAt);
+  expect((await page.request.post(`/api/reimbursements/${claimId}/revert`)).status()).toBe(200);
+  expect(await getClaim()).toMatchObject({ status: "draft", archivedAt: null });
+
+  const { logs } = await (
+    await page.request.get(`/api/extraction-logs?reimbursementId=${claimId}`)
+  ).json();
+  const { auditEvents } = await (await page.request.get(`/api/extraction-logs/${logs[0].id}`)).json();
+  const actions = auditEvents.map((e: { action: string }) => e.action);
+  expect(actions.filter((a: string) => a === "archive-claim")).toHaveLength(2);
+  expect(actions.filter((a: string) => a === "unarchive-claim")).toHaveLength(1);
+});
+
 test("PDF endpoint refuses while any active row is unverified", async ({ page }, testInfo) => {
   await signInAs(page, `strict-${testInfo.project.name}@example.com`, "Strict");
   await page.goto("/");

@@ -129,7 +129,9 @@
     "searchPill": "搜尋報銷單…",
     "subtitlePaper": "草稿報銷單需先核對；標為「可提交」的報銷單可以列印。",
     "subtitleSetup": "草稿報銷單需先核對；標為「可提交」的報銷單可以列印，<link>開通簽名</link>後也可以電子簽署。",
-    "subtitlePending": "草稿報銷單需先核對；標為「可提交」的報銷單可以列印，在教會<link>當面確認</link>後也可以電子簽署。"
+    "subtitlePending": "草稿報銷單需先核對；標為「可提交」的報銷單可以列印，在教會<link>當面確認</link>後也可以電子簽署。",
+    "allArchived": "您的所有報銷單都已封存。",
+    "archivedSection": "已封存（{count}）"
   },
   "Profile": {
     "title": "個人資料",
@@ -454,7 +456,12 @@
     "esignSetupCalloutRevoked": "您的簽名身份已被停用。詳情請見您的個人資料頁。",
     "esignSetupCalloutPaper": "您仍然可以用紙本方式提交——現在下載 PDF，在教會或方便的地方列印即可。",
     "esignSetupCalloutCta": "開通簽名",
-    "esignSetupCalloutQrCta": "出示 QR 碼"
+    "esignSetupCalloutQrCta": "出示 QR 碼",
+    "archive": "封存",
+    "unarchive": "取消封存",
+    "archivedPill": "已封存",
+    "archivedHint": "已封存。報銷單仍會保留，只是不再顯示在主清單中。",
+    "archiveFailed": "無法變更封存狀態"
   },
   "Esign": {
     "submitForApproval": "✍️ 提交審批",
@@ -974,7 +981,8 @@
     "catalogDraftStale": "自提出此變更以來，該項目已被刪除",
     "catalogDraftConflict": "自提出此變更以來，該項目已變更",
     "feedbackRoleRequired": "您沒有檢視意見回饋所需的管理員角色",
-    "feedbackNotFound": "找不到意見回饋報告"
+    "feedbackNotFound": "找不到意見回饋報告",
+    "onlyGeneratedArchivable": "只有標為「可提交」的報銷單可以封存"
   },
   "AddReceipts": {
     "title": "向這張報銷單新增收據",

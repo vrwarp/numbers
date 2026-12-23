@@ -231,6 +231,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           submitSeq: pending.seq,
           submittedAt: new Date(),
           decidedAt: null,
+          archivedAt: null,
           pendingActionsJson: JSON.stringify(cleared),
         },
       }),

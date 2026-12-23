@@ -20,6 +20,10 @@ Reimbursement.status:  "draft"      ──(PDF generated)───────�
   mistakes noticed before the printed form is filed: claim → draft, its receipts →
   unassigned, AuditEvent(revert-to-draft). Rows keep `isVerified` — values were frozen at
   generation, so the attestations hold until edited.
+- `Reimbursement.archivedAt` is NOT a status: POST/DELETE `/api/reimbursements/[id]/archive`
+  sets/clears it on a `generated` claim whose printed form was turned in, moving it to the
+  collapsed Archived section of `/claims`. Receipts stay `processed`; the packet and QR link
+  keep working. Revert and submit clear it, so only `generated` claims are ever archived.
 
 ## Tables
 
@@ -182,6 +186,8 @@ durationMs, createdAt`
 - `action="remove-receipt"`: detail `{receiptId, originalName, removedLineItems[]}` — a
   receipt pulled out of a draft claim (its rows are deleted, so this is their only record).
 - `action="revert-to-draft"`: detail `{receiptIds}` — a generated claim unfrozen.
+- `action="archive-claim"` / `"unarchive-claim"`: detail `{}` — `archivedAt` set / cleared
+  by the owner (the implicit clear on revert/submit is covered by those events).
 - `action="retry-annotation"`: detail `{receiptIds}` — an admin re-queued failed
   background-annotation jobs (`POST /api/admin/extraction-jobs`).
 - `action="restore-receipt-image"`: detail `{receiptId, originalName}` — the stored image was

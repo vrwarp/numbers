@@ -54,6 +54,37 @@ export default async function ClaimsPage() {
   const now = new Date();
   const dateLabels = { today: tDate("today"), yesterday: tDate("yesterday") };
 
+  const active = claims.filter((c) => !c.archivedAt);
+  const archived = claims.filter((c) => c.archivedAt);
+  const claimRow = (c: (typeof claims)[number]) => (
+    <li key={c.id}>
+      <Link href={`/claims/${c.id}`} className="card card-lift pressable flex items-center justify-between p-4 short:py-2.5" data-testid={`claim-${c.id}`}>
+        <div>
+          <div className="font-semibold">
+            {relativeDateLabel(new Date(c.createdAt), now, timeZone, dateLabels, (d) =>
+              format.dateTime(d, { year: "numeric", month: "long", day: "numeric" })
+            )}
+          </div>
+          <div className="text-sm text-stone-500">
+            {t("counts", { items: c._count.lineItems, receipts: c._count.receipts })}
+          </div>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="text-lg font-bold">{formatCents(c.totalCents)}</span>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_STYLES[c.status] ?? STATUS_STYLES.generated}`}
+          >
+            {c.status === "draft"
+              ? tStatus("needsReview")
+              : tStatus(
+                  STATUS_KEYS.find((k) => k === c.status) ?? "generated"
+                )}
+          </span>
+        </div>
+      </Link>
+    </li>
+  );
+
   return (
     <div className="space-y-6 short:space-y-3">
       <div>
@@ -102,36 +133,21 @@ export default async function ClaimsPage() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-3">
-          {claims.map((c) => (
-            <li key={c.id}>
-              <Link href={`/claims/${c.id}`} className="card card-lift pressable flex items-center justify-between p-4 short:py-2.5" data-testid={`claim-${c.id}`}>
-                <div>
-                  <div className="font-semibold">
-                    {relativeDateLabel(new Date(c.createdAt), now, timeZone, dateLabels, (d) =>
-                      format.dateTime(d, { year: "numeric", month: "long", day: "numeric" })
-                    )}
-                  </div>
-                  <div className="text-sm text-stone-500">
-                    {t("counts", { items: c._count.lineItems, receipts: c._count.receipts })}
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="text-lg font-bold">{formatCents(c.totalCents)}</span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_STYLES[c.status] ?? STATUS_STYLES.generated}`}
-                  >
-                    {c.status === "draft"
-                      ? tStatus("needsReview")
-                      : tStatus(
-                          STATUS_KEYS.find((k) => k === c.status) ?? "generated"
-                        )}
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          {active.length > 0 ? (
+            <ul className="space-y-3">{active.map(claimRow)}</ul>
+          ) : (
+            <p className="card p-6 text-center text-sm text-stone-500">{t("allArchived")}</p>
+          )}
+          {archived.length > 0 && (
+            <details data-testid="archived-claims">
+              <summary className="cursor-pointer py-2 text-sm font-semibold text-stone-600">
+                {t("archivedSection", { count: archived.length })}
+              </summary>
+              <ul className="mt-2 space-y-3">{archived.map(claimRow)}</ul>
+            </details>
+          )}
+        </>
       )}
     </div>
   );

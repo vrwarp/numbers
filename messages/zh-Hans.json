@@ -129,7 +129,9 @@
     "searchPill": "搜索报销单…",
     "subtitlePaper": "草稿报销单需先核对；标为“可提交”的报销单可以打印。",
     "subtitleSetup": "草稿报销单需先核对；标为“可提交”的报销单可以打印，<link>开通签名</link>后也可以电子签署。",
-    "subtitlePending": "草稿报销单需先核对；标为“可提交”的报销单可以打印，在教会<link>当面确认</link>后也可以电子签署。"
+    "subtitlePending": "草稿报销单需先核对；标为“可提交”的报销单可以打印，在教会<link>当面确认</link>后也可以电子签署。",
+    "allArchived": "您的所有报销单都已归档。",
+    "archivedSection": "已归档（{count}）"
   },
   "Profile": {
     "title": "个人资料",
@@ -454,7 +456,12 @@
     "esignSetupCalloutRevoked": "您的签名身份已被停用。详情请见您的个人资料页。",
     "esignSetupCalloutPaper": "您仍然可以用纸质方式提交——现在下载 PDF，在教会或方便的地方打印即可。",
     "esignSetupCalloutCta": "开通签名",
-    "esignSetupCalloutQrCta": "出示二维码"
+    "esignSetupCalloutQrCta": "出示二维码",
+    "archive": "归档",
+    "unarchive": "取消归档",
+    "archivedPill": "已归档",
+    "archivedHint": "已归档。报销单仍会保留，只是不再显示在主列表中。",
+    "archiveFailed": "无法更改归档状态"
   },
   "Esign": {
     "submitForApproval": "✍️ 提交审批",
@@ -974,7 +981,8 @@
     "catalogDraftStale": "自提出此更改以来，该项目已被删除",
     "catalogDraftConflict": "自提出此更改以来，该项目已发生变化",
     "feedbackRoleRequired": "您没有查看反馈所需的管理员角色",
-    "feedbackNotFound": "未找到反馈报告"
+    "feedbackNotFound": "未找到反馈报告",
+    "onlyGeneratedArchivable": "只有标为“可提交”的报销单可以归档"
   },
   "AddReceipts": {
     "title": "向这张报销单添加收据",
