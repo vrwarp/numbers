@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { WIZARDS, type Wizard } from "@/lib/admin/wizards";
 import SetupWizard from "./SetupWizard";
@@ -23,12 +23,15 @@ export default function SetupTab() {
   const [active, setActive] = useState<Wizard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // True while the open wizard may have saved something the badges don't reflect.
+  const stale = useRef(false);
+
   const refresh = useCallback(async () => {
     try {
       const [cfgRes, embRes, pushRes] = await Promise.all([
         fetch("/api/admin/config"),
         fetch("/api/admin/embeddings"),
-        fetch("/api/admin/notifications"),
+        fetch("/api/admin/notifications?scope=skip"),
       ]);
       const cfg = cfgRes.ok
         ? ((await cfgRes.json()) as { fields: { key: string; set: boolean }[] })
@@ -65,9 +68,16 @@ export default function SetupTab() {
         wizard={active}
         onClose={() => {
           setActive(null);
+          if (stale.current) void refresh();
+          stale.current = false;
+        }}
+        onSaving={() => {
+          stale.current = true;
+        }}
+        onConfigured={() => {
+          stale.current = false;
           void refresh();
         }}
-        onConfigured={() => void refresh()}
       />
     );
   }

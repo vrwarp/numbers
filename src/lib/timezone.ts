@@ -13,9 +13,15 @@
 
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
+// The configured zone is re-validated on every read of the setting; building an
+// Intl formatter each time is the whole cost, so remember the last good answer.
+let lastValidTimeZone: string | null = null;
+
 export function isValidTimeZone(timeZone: string): boolean {
+  if (timeZone === lastValidTimeZone) return true;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
+    lastValidTimeZone = timeZone;
     return true;
   } catch {
     return false;

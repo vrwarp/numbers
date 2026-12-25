@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useOpenParam } from "@/lib/use-open-param";
 import { useModalDismiss } from "@/lib/use-modal-dismiss";
@@ -38,8 +39,17 @@ import Link from "next/link";
 import { roleLabelKey } from "@/lib/role-label";
 import { DevicesPanel, NewDeviceCard, RecoveryCard } from "./DeviceManager";
 import { SigningConnectCard, useSigningSession } from "./SigningConnect";
-import IdentityQr from "./IdentityQr";
 import SignaturePad from "./SignaturePad";
+
+// Only a member still waiting to be vouched for shows a QR; everyone else's
+// profile page skips the encoder's bytes. The box matches the QR's height.
+const IdentityQr = dynamic(() => import("./IdentityQr"), {
+  loading: () => <div className="h-[13.5rem]" aria-hidden />,
+});
+
+const REPORT_REPEAT_MS = 10 * 60_000;
+/** The last roster report the server accepted from this page. */
+let lastReport: { key: string; at: number } | null = null;
 
 export default function SigningIdentityCard() {
   const t = useTranslations("Identity");
@@ -55,9 +65,14 @@ export default function SigningIdentityCard() {
   const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>(null);
   const [firestoreUnreachable, setFirestoreUnreachable] = useState(false);
 
-  const refresh = useCallback(async () => {
+  // The env the mount effect just fetched, handed to the first full refresh so
+  // opening the page doesn't ask the registry for it twice in a row.
+  const mountEnv = useRef<{ env: EsignEnv; at: number } | null>(null);
+
+  const refresh = useCallback(async (seed?: EsignEnv) => {
+    mountEnv.current = null;
     try {
-      let loaded = await loadEnv();
+      let loaded = seed ?? (await loadEnv());
       setEnv(loaded);
       if (loaded.me.publicKey) setFingerprint(await keyFingerprint(loaded.me.publicKey));
       // Device fleet + roster reads hit the ledger backend, which on production
@@ -68,6 +83,12 @@ export default function SigningIdentityCard() {
         setDeviceStatus(null);
         return;
       }
+      // Read the roster while the device-fleet check runs; neither needs the other.
+      const rosterLoad =
+        loaded.bootstrapped && loaded.enabled && loaded.me.identityStatus && loaded.rosterLedgerKey
+          ? loadRoster(loaded)
+          : null;
+      rosterLoad?.catch(() => {}); // awaited below, but the device check may fail first
       // Where does this browser stand in the member's device fleet (M2)?
       if (loaded.bootstrapped && loaded.enabled && loaded.me.identityStatus) {
         const device = await custodyFor(loaded).deviceStatus();
@@ -89,10 +110,27 @@ export default function SigningIdentityCard() {
         setDeviceStatus(null);
       }
       // Enrolled devices freshen the verified mirror opportunistically (§5.5).
-      if (loaded.bootstrapped && loaded.enabled && loaded.me.identityStatus && loaded.rosterLedgerKey) {
-        const { rawDocs } = await loadRoster(loaded);
-        await reportRoster(loaded, rawDocs).catch(() => {});
-        setEnv(await loadEnv());
+      if (rosterLoad) {
+        const { rawDocs } = await rosterLoad;
+        // The server re-verifies every event of a report, so the ledger it just
+        // accepted for this same identity state is not posted again.
+        const { userId, publicKey, identityStatus, role } = loaded.me;
+        const key = JSON.stringify([
+          loaded.rosterLedgerId,
+          userId,
+          publicKey,
+          identityStatus,
+          role,
+          rawDocs.map((d) => d.eventId),
+        ]);
+        if (lastReport?.key !== key || Date.now() - lastReport.at > REPORT_REPEAT_MS) {
+          await reportRoster(loaded, rawDocs)
+            .then(() => {
+              lastReport = { key, at: Date.now() };
+            })
+            .catch(() => {});
+          setEnv(await loadEnv());
+        }
       }
     } catch (err) {
       setError(thrown(err, t("loadFailed")));
@@ -129,6 +167,7 @@ export default function SigningIdentityCard() {
       try {
         const loaded = await loadEnv();
         if (cancelled) return;
+        mountEnv.current = { env: loaded, at: Date.now() };
         setEnv(loaded);
         if (loaded.me.publicKey) setFingerprint(await keyFingerprint(loaded.me.publicKey));
       } catch (err) {
@@ -143,7 +182,9 @@ export default function SigningIdentityCard() {
   // Once the signing session is ready, run the full refresh (device fleet +
   // roster mirror) — the reads the popup was gating.
   useEffect(() => {
-    if (phase === "ready") void refresh();
+    if (phase !== "ready") return;
+    const seed = mountEnv.current;
+    void refresh(seed && Date.now() - seed.at < 30_000 ? seed.env : undefined);
   }, [phase, refresh]);
 
   // Fold the "Enable signing" tap into the connect click: a never-enrolled

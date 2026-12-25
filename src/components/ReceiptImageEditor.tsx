@@ -106,7 +106,13 @@ export default function ReceiptImageEditor({
   const [stageMaxWidth, setStageMaxWidth] = useState(0);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [rotate, setRotate] = useState<0 | 90 | 180 | 270>(0);
-  const [crop, setCrop] = useState<Crop>(FULL_CROP);
+  const [crop, setCropState] = useState<Crop>(FULL_CROP);
+  // Mid-gesture the crop lives in this ref and is drawn straight onto the box,
+  // once per frame; it becomes state (and reaches the host) when the finger
+  // lifts. Embedded, every state change re-renders the whole Shoebox page.
+  const cropRef = useRef<Crop>(FULL_CROP);
+  const cropBoxRef = useRef<HTMLDivElement>(null);
+  const cropRaf = useRef<number | null>(null);
   const t = useTranslations("ImageEditor");
   const tCommon = useTranslations("Common");
   const apiError = useApiErrorMessage();
@@ -158,6 +164,36 @@ export default function ReceiptImageEditor({
   const isFullCrop = crop.width > 0.999 && crop.height > 0.999;
   const hasChanges = rotate !== 0 || !isFullCrop || restoring;
 
+  function setCrop(next: Crop) {
+    cropRef.current = next;
+    setCropState(next);
+  }
+
+  function drawCrop() {
+    if (cropRaf.current != null) cancelAnimationFrame(cropRaf.current);
+    cropRaf.current = null;
+    const box = cropBoxRef.current;
+    if (!box) return;
+    const c = cropRef.current;
+    box.style.left = `${c.left * dispW}px`;
+    box.style.top = `${c.top * dispH}px`;
+    box.style.width = `${c.width * dispW}px`;
+    box.style.height = `${c.height * dispH}px`;
+  }
+
+  function dragCropTo(next: Crop) {
+    cropRef.current = next;
+    if (cropRaf.current == null) cropRaf.current = requestAnimationFrame(drawCrop);
+  }
+
+  useEffect(
+    () => () => {
+      if (cropRaf.current != null) cancelAnimationFrame(cropRaf.current);
+      cropRaf.current = null;
+    },
+    []
+  );
+
   // Embedded mode has no Save button of its own — stream the live transform to
   // the host, which applies it when the user saves the surrounding form.
   useEffect(() => {
@@ -187,7 +223,7 @@ export default function ReceiptImageEditor({
   function startDrag(mode: DragMode) {
     return (e: React.PointerEvent) => {
       e.preventDefault();
-      drag.current = { mode, x: e.clientX, y: e.clientY, crop };
+      drag.current = { mode, x: e.clientX, y: e.clientY, crop: cropRef.current };
     };
   }
 
@@ -208,7 +244,7 @@ export default function ReceiptImageEditor({
         initialDx: dx,
         initialDy: dy,
         initialMidpoint: mid,
-        initialCrop: { ...crop },
+        initialCrop: cropRef.current,
       };
     }
   }
@@ -260,7 +296,7 @@ export default function ReceiptImageEditor({
         newTop = 1 - newHeight;
       }
 
-      setCrop({
+      dragCropTo({
         left: newLeft,
         top: newTop,
         width: newWidth,
@@ -269,7 +305,7 @@ export default function ReceiptImageEditor({
     } else if (pointers.current.size === 1 && drag.current && dispW && dispH) {
       const dx = (e.clientX - drag.current.x) / dispW;
       const dy = (e.clientY - drag.current.y) / dispH;
-      setCrop(applyDrag(drag.current.crop, drag.current.mode, dx, dy));
+      dragCropTo(applyDrag(drag.current.crop, drag.current.mode, dx, dy));
     }
   }
 
@@ -280,6 +316,8 @@ export default function ReceiptImageEditor({
     } catch {}
     drag.current = null;
     pinch.current = null;
+    if (cropRaf.current != null) drawCrop();
+    setCropState(cropRef.current);
   }
 
   async function save() {
@@ -374,6 +412,7 @@ export default function ReceiptImageEditor({
                 }}
               />
               <div
+                ref={cropBoxRef}
                 className="absolute cursor-move border-2 border-indigo-400"
                 style={{
                   left: crop.left * dispW,

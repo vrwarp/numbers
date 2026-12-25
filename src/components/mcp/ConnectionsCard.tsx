@@ -130,12 +130,15 @@ export default function ConnectionsCard() {
         }),
       });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("saveFailed")));
-      const { token } = (await res.json()) as { token: string };
+      const { token, connection } = (await res.json()) as { token: string; connection: Connection };
       setFreshToken(token);
+      // The 201 already carries the new row (newest first, like the list);
+      // re-fetch only if the list itself never loaded.
+      if (connections) setConnections((prev) => prev && [connection, ...prev]);
+      else await refresh();
       setLabel("");
       setScopes(new Set(["receipts:read", "claims:read"]));
       setExpiryDays(0);
-      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -149,7 +152,8 @@ export default function ConnectionsCard() {
     try {
       const res = await fetch(`/api/mcp-tokens/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("saveFailed")));
-      await refresh();
+      const revokedAt = new Date().toISOString();
+      setConnections((prev) => prev && prev.map((c) => (c.id === id && !c.revokedAt ? { ...c, revokedAt } : c)));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

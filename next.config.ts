@@ -37,6 +37,18 @@ const nextConfig: NextConfig = {
     // route, which reads it out of node_modules at runtime.
     "/api/esign/pdf-worker": ["./node_modules/pdfjs-dist/build/*"],
   },
+  // public/ assets default to max-age=0; this guide image is redrawn on every
+  // open of the signature pad. Its name isn't content-hashed, hence a day.
+  async headers() {
+    return [
+      {
+        source: "/esign/signature-guide.png",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+        ],
+      },
+    ];
+  },
   // Firebase's sign-in helper lives under /__/auth (and /__/firebase) on the
   // authDomain. App Router treats "__"-prefixed folders as private (unroutable),
   // so map those paths onto the /fbauth reverse-proxy route instead. Dormant

@@ -85,9 +85,15 @@ export default function VerificationView({ token }: { token: string }) {
         if (!res.ok) throw new Error(t("linkInvalid"));
         return res;
       };
-      const summary = await (await get("summary")).json();
-      const registry = await (await get("registry")).json();
-      const events = await (await get("events")).json();
+      // The packet (megabytes of receipts) downloads and hashes while the
+      // chain is replayed; its verdict is only read once the chain holds.
+      const packetHash = fetch(`/api/v/${token}/packet`).then(async (res) =>
+        res.ok ? sha256Hex(new Uint8Array(await res.arrayBuffer())) : null
+      );
+      packetHash.catch(() => {}); // awaited below, but the chain may fail first
+      const [summary, registry, events] = await Promise.all(
+        ["summary", "registry", "events"].map(async (part) => (await get(part)).json())
+      );
 
       const rootFp = await keyFingerprint(registry.rootPublicKey);
       const anchor = registry.configuredRootFingerprint
@@ -115,11 +121,7 @@ export default function VerificationView({ token }: { token: string }) {
         events: claimOpen.events as VerifiedEvent<ClaimAction>[],
       });
 
-      let packetSha256: string | null = null;
-      const packetRes = await fetch(`/api/v/${token}/packet`);
-      if (packetRes.ok) {
-        packetSha256 = await sha256Hex(new Uint8Array(await packetRes.arrayBuffer()));
-      }
+      const packetSha256 = await packetHash;
       const claimedSha = summary.packetSha256 ?? null;
       const current = claimedSha ? evaluation.currentThread(claimedSha) : undefined;
       const packetOk =
@@ -144,12 +146,13 @@ export default function VerificationView({ token }: { token: string }) {
 
       // Precompute display fingerprints for every roster key (chain nodes
       // render synchronously off this map).
-      const fingerprints: Record<string, string> = {};
-      for (const m of roster.members) {
-        if (!fingerprints[m.publicKey]) {
-          fingerprints[m.publicKey] = fingerprintDisplay(await keyFingerprint(m.publicKey));
-        }
-      }
+      const fingerprints: Record<string, string> = Object.fromEntries(
+        await Promise.all(
+          [...new Set(roster.members.map((m) => m.publicKey))].map(
+            async (key) => [key, fingerprintDisplay(await keyFingerprint(key))] as const
+          )
+        )
+      );
 
       setVerdict({
         anchor,

@@ -83,6 +83,8 @@ export async function serviceAccountScopeCheck(rawJson?: string): Promise<ScopeC
         body: JSON.stringify({
           permissions: ["cloudmessaging.messages.create", "datastore.entities.get"],
         }),
+        // The admin health card waits on this; a stalled probe reads "unknown".
+        signal: AbortSignal.timeout(10_000),
       }
     );
     if (!res.ok) return "unknown";

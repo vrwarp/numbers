@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentUserId } from "@/auth";
 import VouchScreen from "@/components/esign/VouchScreen";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -23,5 +24,9 @@ export default async function VouchPage({
       c ? `/signin?return=${encodeURIComponent(`/vouch?c=${encodeURIComponent(c)}`)}` : "/signin"
     );
   }
-  return <VouchScreen />;
+  return (
+    <ScopedMessages scope="/vouch">
+      <VouchScreen />
+    </ScopedMessages>
+  );
 }

@@ -20,7 +20,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
 
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
-      include: { receipts: true },
+      select: { status: true, receipts: { select: { receiptId: true } } },
     });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
     // Extended by the e-sign workflow (docs/ESIGN_DESIGN.md §6.1): any
@@ -39,7 +39,12 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       where: {
         receiptId: { in: receiptIds },
         reimbursementId: { not: id },
-        reimbursement: { status: { in: ["generated", "submitted", "rejected", "approved", "paid"] } },
+        // A receipt only ever joins its owner's claims; naming the owner keeps
+        // this off a scan of the whole join table.
+        reimbursement: {
+          userId,
+          status: { in: ["generated", "submitted", "rejected", "approved", "paid"] },
+        },
       },
       select: { receiptId: true },
     });
@@ -52,6 +57,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
         // packetSha256/ledger fields stay — they are provenance for the
         // retained signed archives.
         data: { status: "draft", approverUserId: null, pendingActionsJson: "{}", archivedAt: null },
+        select: { id: true },
       }),
       prisma.receipt.updateMany({
         where: { id: { in: releasable } },

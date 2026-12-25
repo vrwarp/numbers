@@ -111,6 +111,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promis
 export const CEREMONY_TIMEOUT_MS = 45_000;
 
 async function jsonOrThrow(res: Response) {
+  // Any response handled here may have changed what the registry reports.
+  envBurst = null;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     // Carry the server body so the UI can translate by `code`
@@ -124,7 +126,27 @@ async function jsonOrThrow(res: Response) {
   return data;
 }
 
+/**
+ * One page mounts several e-sign surfaces (device banner, review page, submit
+ * panel), each asking for the env in the same moment. Callers that arrive in
+ * that burst share the request already in flight; nothing is kept once it
+ * settles, so a later call always reads fresh.
+ */
+const ENV_BURST_MS = 500;
+let envBurst: { at: number; load: Promise<EsignEnv> } | null = null;
+
 export async function loadEnv(): Promise<EsignEnv> {
+  if (envBurst && Date.now() - envBurst.at < ENV_BURST_MS) return envBurst.load;
+  const load = fetchEnv();
+  envBurst = { at: Date.now(), load };
+  const settled = () => {
+    if (envBurst?.load === load) envBurst = null;
+  };
+  load.then(settled, settled);
+  return load;
+}
+
+async function fetchEnv(): Promise<EsignEnv> {
   const env = (await jsonOrThrow(await fetch("/api/esign/registry"))) as EsignEnv;
   // Configure Firebase whenever the real backend is in play — including
   // BEFORE bootstrap, whose genesis ceremony already writes the ledger.
@@ -284,8 +306,21 @@ export async function loadRoster(env: EsignEnv): Promise<RosterLoad> {
   if (!env.rosterLedgerId || !env.rosterLedgerKey) {
     throw new Error("Roster key is not available — enroll first");
   }
-  const store = storeFor(env);
-  const rawDocs = await store.list(env.rosterLedgerId);
+  const load = verifyRosterDocs(env, storeFor(env).list(env.rosterLedgerId));
+  // Always read fresh here, but let the claim verifications that follow reuse
+  // the result instead of re-listing and re-verifying the same ledger.
+  cacheRosterLoad(env.rosterLedgerId, load);
+  return load;
+}
+
+async function verifyRosterDocs(
+  env: EsignEnv,
+  docs: RawLedgerEventDoc[] | Promise<RawLedgerEventDoc[]>
+): Promise<RosterLoad> {
+  if (!env.rosterLedgerId || !env.rosterLedgerKey) {
+    throw new Error("Roster key is not available — enroll first");
+  }
+  const rawDocs = await docs;
   const { events, rejected } = await openLedger(env.rosterLedgerKey, rawDocs);
   const roster = replayRoster(env.rosterLedgerId, events as VerifiedEvent<RosterAction>[]);
   if (roster.root.publicKey !== env.rootPublicKey) {
@@ -310,17 +345,23 @@ export function invalidateRosterCache(): void {
   rosterCache = null;
 }
 
+function cacheRosterLoad(ledgerId: string, load: Promise<RosterLoad>): void {
+  rosterCache = { ledgerId, at: Date.now(), load };
+  // Never cache a failure — the next caller retries fresh.
+  load.catch(() => {
+    if (rosterCache?.load === load) rosterCache = null;
+  });
+}
+
 export async function loadRosterCached(env: EsignEnv): Promise<RosterLoad> {
   const ledgerId = env.rosterLedgerId;
   if (!ledgerId) return loadRoster(env); // throws the standard "enroll first" error
-  const now = Date.now();
-  if (!rosterCache || rosterCache.ledgerId !== ledgerId || now - rosterCache.at > ROSTER_CACHE_MS) {
-    const load = loadRoster(env);
-    rosterCache = { ledgerId, at: now, load };
-    // Never cache a failure — the next caller retries fresh.
-    load.catch(() => {
-      if (rosterCache?.load === load) rosterCache = null;
-    });
+  if (
+    !rosterCache ||
+    rosterCache.ledgerId !== ledgerId ||
+    Date.now() - rosterCache.at > ROSTER_CACHE_MS
+  ) {
+    return loadRoster(env);
   }
   return rosterCache.load;
 }
@@ -369,15 +410,17 @@ export async function verifyClaimChain(
   const custody = custodyFor(env);
   const store = storeFor(env);
   // The four legs are independent — anchor pin, roster verify, claim-ledger
-  // list, packet download+hash — so they run concurrently: the packet bytes
-  // (often megabytes of appended receipts) download while the crypto runs.
-  const [anchor, { roster }, claimDocs, packet] = await Promise.all([
+  // list+open, packet download+hash — so they run concurrently: the packet
+  // bytes (often megabytes of appended receipts) download while the crypto runs.
+  const [anchor, { roster }, { claimDocs, events }, packet] = await Promise.all([
     checkRootAnchor(env, custody),
     loadRosterCached(env),
-    store.list(claim.signatureLedgerId),
+    store.list(claim.signatureLedgerId).then(async (docs) => ({
+      claimDocs: docs,
+      events: (await openLedger(claim.signatureLedgerKey, docs)).events,
+    })),
     fetchPacketHashed(claim),
   ]);
-  const { events } = await openLedger(claim.signatureLedgerKey, claimDocs);
   const evaluation = evaluateClaimLedger({
     claimId: claim.id,
     ledgerId: claim.signatureLedgerId,
@@ -446,7 +489,6 @@ export async function enroll(
   );
   const custody = custodyFor(env);
   const identity = await custody.ensureIdentity(first.rosterLedgerId, first.rosterLedgerKey);
-  await custody.saveLedgerKey(first.rosterLedgerId, first.rosterLedgerKey);
   await rememberRoster(first.rosterLedgerId);
   const second = await jsonOrThrow(
     await fetch("/api/esign/identity", {
@@ -501,7 +543,7 @@ async function appendToLedger(
   ledgerKey: string,
   identity: SigningKeyPair,
   action: RosterAction | ClaimAction
-): Promise<RawLedgerEventDoc> {
+): Promise<{ doc: RawLedgerEventDoc; docs: RawLedgerEventDoc[] }> {
   const sealed = await sealEnvelope(ledgerKey, identity.privateKeyB64, identity.publicKeyB64, action);
   const hash = await actionHash(action);
   const eventId = eventIdFor(hash);
@@ -510,9 +552,27 @@ async function appendToLedger(
   // A roster append (vouch, role change, key revocation) must be visible to
   // the very next verification — drop the cached verified roster.
   if (ledgerId === env.rosterLedgerId) invalidateRosterCache();
-  const doc = (await store.list(ledgerId)).find((d) => d.eventId === eventId);
+  const docs = await store.list(ledgerId);
+  const doc = docs.find((d) => d.eventId === eventId);
   if (!doc) throw new Error("Appended event did not come back from the store");
-  return doc;
+  return { doc, docs };
+}
+
+/** Append a roster event, re-verify the ledger as it stands with that event on
+ *  it, and refresh the server mirror. The append's own read-back is the fresh
+ *  copy, so the roster is not listed a second time. */
+async function appendToRoster(
+  env: EsignEnv,
+  ledgerId: string,
+  ledgerKey: string,
+  identity: SigningKeyPair,
+  action: RosterAction
+): Promise<void> {
+  const { docs } = await appendToLedger(env, ledgerId, ledgerKey, identity, action);
+  const load = verifyRosterDocs(env, docs);
+  cacheRosterLoad(ledgerId, load);
+  const { rawDocs } = await load;
+  await reportRoster(env, rawDocs);
 }
 
 export async function bootstrapRegistry(env: EsignEnv): Promise<void> {
@@ -532,7 +592,7 @@ export async function bootstrapRegistry(env: EsignEnv): Promise<void> {
       publicKey: identity.publicKeyB64,
     },
   };
-  const genesisDoc = await appendToLedger(env, rosterLedgerId, rosterLedgerKey, identity, genesis);
+  const { doc: genesisDoc } = await appendToLedger(env, rosterLedgerId, rosterLedgerKey, identity, genesis);
   await jsonOrThrow(
     await fetch("/api/esign/registry", {
       method: "POST",
@@ -545,7 +605,6 @@ export async function bootstrapRegistry(env: EsignEnv): Promise<void> {
       }),
     })
   );
-  await custody.saveLedgerKey(rosterLedgerId, rosterLedgerKey);
   await rememberRoster(rosterLedgerId);
   await custody.setRootPin(await keyFingerprint(identity.publicKeyB64));
 }
@@ -569,9 +628,7 @@ export async function vouchFor(env: EsignEnv, subject: VouchSubject): Promise<vo
     ts: Date.now(),
     subject,
   };
-  await appendToLedger(env, env.rosterLedgerId, env.rosterLedgerKey, identity, attest);
-  const { rawDocs } = await loadRoster(env);
-  await reportRoster(env, rawDocs);
+  await appendToRoster(env, env.rosterLedgerId, env.rosterLedgerKey, identity, attest);
 }
 
 /** Grant/revoke a role, then refresh the mirror. Valid only when this device's
@@ -587,7 +644,7 @@ export async function grantRole(
   const custody = custodyFor(env);
   const identity = await custody.getIdentity(env.rosterLedgerId);
   if (!identity) throw new Error("No signing identity on this device");
-  await appendToLedger(env, env.rosterLedgerId, env.rosterLedgerKey, identity, {
+  await appendToRoster(env, env.rosterLedgerId, env.rosterLedgerKey, identity, {
     t: revoke ? "REVOKE_ROLE" : "GRANT_ROLE",
     v: 1,
     ledger: env.rosterLedgerId,
@@ -595,8 +652,6 @@ export async function grantRole(
     uid,
     role,
   });
-  const { rawDocs } = await loadRoster(env);
-  await reportRoster(env, rawDocs);
 }
 
 /** Root-only: revoke a member's signing KEY (§4.5 compromised-device path).
@@ -606,15 +661,13 @@ export async function revokeMemberKey(env: EsignEnv, publicKey: string): Promise
   const custody = custodyFor(env);
   const identity = await custody.getIdentity(env.rosterLedgerId);
   if (!identity) throw new Error("No signing identity on this device");
-  await appendToLedger(env, env.rosterLedgerId, env.rosterLedgerKey, identity, {
+  await appendToRoster(env, env.rosterLedgerId, env.rosterLedgerKey, identity, {
     t: "REVOKE_KEY",
     v: 1,
     ledger: env.rosterLedgerId,
     ts: Date.now(),
     publicKey,
   });
-  const { rawDocs } = await loadRoster(env);
-  await reportRoster(env, rawDocs);
 }
 
 // --- Claim ceremonies (§5.5: preflight → verify → append → report) ---------------
@@ -681,8 +734,8 @@ export async function runSubmitCeremony(
     ledgerKey = (await custody.getLedgerKey(payload.ledger)) ?? null;
     if (!ledgerKey) throw new Error("Missing the claim ledger key on this device");
   }
-  const doc = await appendToLedger(env, payload.ledger, ledgerKey, identity, payload);
-  await custody.saveLedgerKey(payload.ledger, ledgerKey);
+  const { doc } = await appendToLedger(env, payload.ledger, ledgerKey, identity, payload);
+  await custody.saveLedgerKey(payload.ledger, ledgerKey, identity);
   try {
     await jsonOrThrow(
       await fetch(`/api/reimbursements/${claim.id}/submit`, {
@@ -760,7 +813,7 @@ export async function runDecisionCeremony(
     }
   }
   await assertConsentHash(payload);
-  const doc = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, payload);
+  const { doc } = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, payload);
   try {
     await jsonOrThrow(
       await fetch(`/api/reimbursements/${claim.id}/decision`, {
@@ -795,7 +848,7 @@ export async function runPaidCeremony(
     throw new Error("Server's payment target differs from what you verified — refusing to sign");
   }
   await assertConsentHash(payload);
-  const doc = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, payload);
+  const { doc } = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, payload);
   try {
     await jsonOrThrow(
       await fetch(`/api/reimbursements/${claim.id}/paid`, {
@@ -825,7 +878,7 @@ export async function withdrawSubmission(
     claimId: claim.id,
     submitRef: submitActionHash,
   };
-  const doc = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, action);
+  const { doc } = await appendToLedger(env, claim.signatureLedgerId, claim.signatureLedgerKey, identity, action);
   try {
     await reconcileClaim(claim.id, [doc]);
   } catch (err) {

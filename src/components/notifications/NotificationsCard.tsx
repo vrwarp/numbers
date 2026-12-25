@@ -108,6 +108,8 @@ export default function NotificationsCard({ pushConfig }: { pushConfig: PushClie
   }, []);
 
   useEffect(() => {
+    // The unconfigured card renders one static sentence — nothing to load.
+    if (!pushConfig.configured) return;
     setCapability(detectCapability(pushConfig.mock));
     // Mock mode never touches the real Notification permission (the enable
     // path is synthetic), so a browser default of "denied" — common in
@@ -190,9 +192,10 @@ export default function NotificationsCard({ pushConfig }: { pushConfig: PushClie
     setError(null);
     try {
       await patchProfile({ notifyEnabled: false });
-      await disablePushOnThisDevice(pushConfig).catch(() => {});
+      const left = await disablePushOnThisDevice(pushConfig).catch(() => null);
       setThisDeviceLive(false);
-      await refreshDevices();
+      if (left) setDevices(left);
+      else await refreshDevices();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -204,9 +207,10 @@ export default function NotificationsCard({ pushConfig }: { pushConfig: PushClie
     setBusyKey("device");
     setError(null);
     try {
-      await disablePushOnThisDevice(pushConfig);
+      const left = await disablePushOnThisDevice(pushConfig);
       setThisDeviceLive(false);
-      await refreshDevices();
+      if (left) setDevices(left);
+      else await refreshDevices();
     } finally {
       setBusyKey(null);
     }

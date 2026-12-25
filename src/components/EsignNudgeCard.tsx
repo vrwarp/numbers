@@ -3,18 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { formatCents } from "@/lib/money";
+import { NAV_BADGES_EVENT } from "@/lib/nav-overflow";
 import type { HomeNudgeDecision } from "@/lib/esign/nudge-state";
 
 /**
  * The home-slot e-sign nudge system (docs/ESIGN_SETUP_DISCOVERABILITY.md §3.5):
  * ONE card machinery for the member invite, the duty (Position-holder) variant,
  * and the one-shot closure card. Server-decided (the page passes the decision),
- * client-live: a small island re-checks the badges endpoint on the standard
- * 90s cadence so attestation mid-session or the admin kill-switch clears the
- * card without a navigation — deferred while focus is inside it, so the ground
- * never vanishes under a keyboard user.
+ * client-live: a small island listens to the nav's badge refreshes (the
+ * standard 90s cadence) so attestation mid-session or the admin kill-switch
+ * clears the card without a navigation — deferred while focus is inside it, so
+ * the ground never vanishes under a keyboard user.
  *
  * Consent discipline (P2): the labeled decline is TERMINAL and every mark is
  * an explicit client action posted as an intent to the monotonic merge —
@@ -68,26 +68,25 @@ export default function EsignNudgeCard({ decision }: { decision: HomeNudgeDecisi
 
   // Live refresh: identity state changed elsewhere (vouched at church while
   // the tab was open) or the admin paused the persuasion layer — clear within
-  // one poll instead of waiting for a navigation.
-  useAutoRefresh(
-    () =>
-      void fetch("/api/esign/badges")
-        .then((r) => (r.ok ? r.json() : null))
-        .then(
-          (b?: { enabled?: boolean; identityStatus?: string | null; nudgesEnabled?: boolean } | null) => {
-            if (!b) return;
-            const stale =
-              !b.enabled ||
-              b.nudgesEnabled === false ||
-              (variant !== "closure" &&
-                (b.identityStatus ?? null) !== (state === "pending" ? "pending" : null)) ||
-              (variant === "closure" && b.identityStatus !== "attested");
-            if (stale) hideNow(t("esignNudgeResolved"));
-          }
-        )
-        .catch(() => {}),
-    { intervalMs: 90_000 }
-  );
+  // one poll instead of waiting for a navigation. NavBar is mounted wherever
+  // this card is and already polls the badges, so listen rather than re-fetch.
+  useEffect(() => {
+    const onBadges = (e: Event) => {
+      const b = (
+        e as CustomEvent<{ enabled?: boolean; identityStatus?: string | null; nudgesEnabled?: boolean } | null>
+      ).detail;
+      if (!b) return;
+      const stale =
+        !b.enabled ||
+        b.nudgesEnabled === false ||
+        (variant !== "closure" &&
+          (b.identityStatus ?? null) !== (state === "pending" ? "pending" : null)) ||
+        (variant === "closure" && b.identityStatus !== "attested");
+      if (stale) hideNow(t("esignNudgeResolved"));
+    };
+    window.addEventListener(NAV_BADGES_EVENT, onBadges);
+    return () => window.removeEventListener(NAV_BADGES_EVENT, onBadges);
+  }, [variant, state, hideNow, t]);
 
   const onBlurMaybeHide = () => {
     if (wantHide.current && !cardRef.current?.contains(document.activeElement)) {

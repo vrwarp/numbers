@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { configValue } from "@/lib/config-file";
 import { appTimeZone, isAiMock, isAuthTestMode } from "@/lib/config";
@@ -21,8 +22,10 @@ export interface HealthItem {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Day boundaries in every IANA zone fall on a UTC quarter hour.
+const QUARTER_HOUR_MS = 15 * 60 * 1000;
 
-export async function computeHealth(): Promise<HealthItem[]> {
+async function computeHealth(aiErrors24h: number): Promise<HealthItem[]> {
   const items: HealthItem[] = [];
   const now = Date.now();
 
@@ -37,15 +40,20 @@ export async function computeHealth(): Promise<HealthItem[]> {
     }
   }
 
+  const { loadChurchContext } = await import("@/lib/church-context");
+  const [churchContext, registry, stuck] = await Promise.all([
+    loadChurchContext(),
+    getRegistry(),
+    prisma.reimbursement.count({
+      where: { status: "submitted", submittedAt: { lt: new Date(now - 14 * DAY_MS) } },
+    }),
+  ]);
+
   // --- Recent extraction failures ------------------------------------------
-  const aiErrors24h = await prisma.extractionLog.count({
-    where: { status: "error", createdAt: { gte: new Date(now - DAY_MS) } },
-  });
   if (aiErrors24h > 0) items.push({ level: "warn", code: "aiErrors", params: { count: aiErrors24h } });
 
   // --- Church context -------------------------------------------------------
-  const { loadChurchContext } = await import("@/lib/church-context");
-  if (!(await loadChurchContext())) items.push({ level: "info", code: "contextMissing" });
+  if (!churchContext) items.push({ level: "info", code: "contextMissing" });
 
   // --- Public URL / QR self-link -------------------------------------------
   if (!configValue("PUBLIC_BASE_URL")?.trim()) items.push({ level: "info", code: "publicUrlUnset" });
@@ -58,14 +66,10 @@ export async function computeHealth(): Promise<HealthItem[]> {
   if (!firebaseReady && !isAuthTestMode()) items.push({ level: "warn", code: "firebaseIncomplete" });
 
   // --- E-sign state ---------------------------------------------------------
-  const registry = await getRegistry();
   if (!registry) items.push({ level: "info", code: "esignNotSetUp" });
   else if (!registry.enabled) items.push({ level: "info", code: "esignDisabled" });
 
   // --- Stuck approvals ------------------------------------------------------
-  const stuck = await prisma.reimbursement.count({
-    where: { status: "submitted", submittedAt: { lt: new Date(now - 14 * DAY_MS) } },
-  });
   if (stuck > 0) items.push({ level: "warn", code: "claimsStuck", params: { count: stuck, days: 14 } });
 
   return items;
@@ -89,31 +93,86 @@ export interface UsageStats {
   provider: { name: string; model: string; mock: boolean };
 }
 
+/** The app-zone days touching [from, to], and the instant each one after the
+ *  first begins — lets SQL bucket by local day (DST included) by comparison. */
+function daysBetween(from: number, to: number, day: (d: Date) => string) {
+  const keyAt = (quarter: number) => day(new Date(quarter * QUARTER_HOUR_MS));
+  const last = Math.floor(to / QUARTER_HOUR_MS);
+  const lastKey = keyAt(last);
+  let lo = Math.floor(from / QUARTER_HOUR_MS);
+  const keys = [keyAt(lo)];
+  const starts: number[] = [];
+  while (keys[keys.length - 1] !== lastKey) {
+    // The next day begins within 48h of any instant; bisect to its first quarter.
+    let hi = Math.min(last, lo + 192);
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (keyAt(mid) === keys[keys.length - 1]) lo = mid;
+      else hi = mid;
+    }
+    lo = hi;
+    keys.push(keyAt(hi));
+    starts.push(hi * QUARTER_HOUR_MS);
+  }
+  return { keys, starts };
+}
+
 export async function computeStats(): Promise<UsageStats> {
+  return (await loadStats()).stats;
+}
+
+/** Health + stats together: the health panel's 24h failure count falls out of
+ *  the stats' ExtractionLog pass, so that table is scanned once. */
+export async function computeOverview(): Promise<{ health: HealthItem[]; stats: UsageStats }> {
+  const { stats, aiErrors24h } = await loadStats();
+  return { health: await computeHealth(aiErrors24h), stats };
+}
+
+async function loadStats(): Promise<{ stats: UsageStats; aiErrors24h: number }> {
   const timeZone = appTimeZone();
   const day = (d: Date) => zonedDayKey(d, timeZone);
   const now = Date.now();
-  const since30 = new Date(now - 30 * DAY_MS);
-  const since7 = new Date(now - 7 * DAY_MS);
+  // DateTime columns are integer epoch milliseconds; raw queries compare them as such.
+  const since30 = now - 30 * DAY_MS;
+  const since7 = now - 7 * DAY_MS;
+  const days = daysBetween(since30, now, day);
+  const dayIndex = Prisma.sql`CASE ${Prisma.join(
+    days.starts.map((start, i) => Prisma.sql`WHEN "createdAt" < ${start} THEN ${i}`),
+    " "
+  )} ELSE ${days.starts.length} END`;
 
-  const [users, enrolledMembers, receipts, claimGroups, claims7, claims30, receipts7, receipts30, logs] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.signerIdentity.count({ where: { status: "attested" } }),
-      prisma.receipt.count(),
-      prisma.reimbursement.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.reimbursement.count({ where: { createdAt: { gte: since7 } } }),
-      prisma.reimbursement.count({ where: { createdAt: { gte: since30 } } }),
-      prisma.receipt.count({ where: { createdAt: { gte: since7 } } }),
-      prisma.receipt.count({ where: { createdAt: { gte: since30 } } }),
-      prisma.extractionLog.findMany({
-        where: { createdAt: { gte: since30 } },
-        select: { status: true, kind: true, createdAt: true },
-      }),
-    ]);
+  const [users, enrolledMembers, [receiptCounts], claimGroups, aiGroups] = await Promise.all([
+    prisma.user.count(),
+    prisma.signerIdentity.count({ where: { status: "attested" } }),
+    prisma.$queryRaw<{ total: bigint; last7: bigint | null; last30: bigint | null }[]>`
+      SELECT COUNT(*) AS total,
+             SUM("createdAt" >= ${since7}) AS last7,
+             SUM("createdAt" >= ${since30}) AS last30
+      FROM "Receipt"`,
+    prisma.$queryRaw<{ status: string; total: bigint; last7: bigint; last30: bigint }[]>`
+      SELECT "status",
+             COUNT(*) AS total,
+             SUM("createdAt" >= ${since7}) AS last7,
+             SUM("createdAt" >= ${since30}) AS last30
+      FROM "Reimbursement"
+      GROUP BY "status"
+      ORDER BY "status"`,
+    prisma.$queryRaw<{ status: string; kind: string; day: bigint; n: bigint; last24h: bigint }[]>`
+      SELECT "status", "kind", ${dayIndex} AS day, COUNT(*) AS n,
+             SUM("createdAt" >= ${now - DAY_MS}) AS last24h
+      FROM "ExtractionLog"
+      WHERE "createdAt" >= ${since30}
+      GROUP BY 1, 2, 3`,
+  ]);
 
   const claimsByStatus: Record<string, number> = {};
-  for (const g of claimGroups) claimsByStatus[g.status] = g._count._all;
+  let claims7 = 0;
+  let claims30 = 0;
+  for (const g of claimGroups) {
+    claimsByStatus[g.status] = Number(g.total);
+    claims7 += Number(g.last7);
+    claims30 += Number(g.last30);
+  }
 
   const byKind: Record<string, number> = {};
   const dayMap = new Map<string, { success: number; error: number }>();
@@ -121,27 +180,30 @@ export async function computeStats(): Promise<UsageStats> {
   for (let i = 29; i >= 0; i--) dayMap.set(day(new Date(now - i * DAY_MS)), { success: 0, error: 0 });
   let success = 0;
   let error = 0;
-  for (const log of logs) {
-    byKind[log.kind] = (byKind[log.kind] ?? 0) + 1;
-    const bucket = dayMap.get(day(log.createdAt));
-    if (log.status === "success") {
-      success++;
-      if (bucket) bucket.success++;
+  let aiErrors24h = 0;
+  for (const g of aiGroups) {
+    const n = Number(g.n);
+    byKind[g.kind] = (byKind[g.kind] ?? 0) + n;
+    const bucket = dayMap.get(days.keys[Number(g.day)]);
+    if (g.status === "success") {
+      success += n;
+      if (bucket) bucket.success += n;
     } else {
-      error++;
-      if (bucket) bucket.error++;
+      if (g.status === "error") aiErrors24h += Number(g.last24h);
+      error += n;
+      if (bucket) bucket.error += n;
     }
   }
   const daily = [...dayMap.entries()].map(([date, v]) => ({ date, ...v }));
 
-  return {
+  const stats: UsageStats = {
     users,
     enrolledMembers,
-    receipts,
+    receipts: Number(receiptCounts.total),
     claimsByStatus,
-    last7: { claims: claims7, receipts: receipts7 },
-    last30: { claims: claims30, receipts: receipts30 },
-    ai: { total: logs.length, success, error, byKind, daily },
+    last7: { claims: claims7, receipts: Number(receiptCounts.last7 ?? 0) },
+    last30: { claims: claims30, receipts: Number(receiptCounts.last30 ?? 0) },
+    ai: { total: success + error, success, error, byKind, daily },
     provider: {
       name: isAiMock() ? "mock" : (configValue("AI_PROVIDER") || "openrouter").toLowerCase(),
       model: isAiMock()
@@ -152,4 +214,5 @@ export async function computeStats(): Promise<UsageStats> {
       mock: isAiMock(),
     },
   };
+  return { stats, aiErrors24h };
 }

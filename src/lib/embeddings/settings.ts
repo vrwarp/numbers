@@ -57,22 +57,43 @@ async function seedFromEnv(): Promise<EmbeddingSettingsRow | null> {
 /** Current settings row, seeding from env on first read. Null = unconfigured
  *  (feature off: no entry points, routes 404, worker idle). */
 // Single-row config read on the hottest path in the app (the layout gates
-// every page render on it). Cached for a few seconds; the admin PUT
-// invalidates in-process, so staleness only spans concurrent navigations.
-let settingsCache: { row: EmbeddingSettingsRow | null; at: number } | null = null;
-const SETTINGS_TTL_MS = 5_000;
+// every page render on it). The admin PUT is the only writer and invalidates
+// in-process, so the TTL merely bounds staleness after an out-of-band DB edit.
+// An unconfigured (null) result is re-read quickly: config.json can start
+// supplying the seed at any time. State lives on globalThis because Next
+// bundles instrumentation (the worker) and routes as separate module
+// instances — an invalidation must reach both.
+type SettingsState = {
+  cached: { row: EmbeddingSettingsRow | null; at: number } | null;
+  loading: Promise<EmbeddingSettingsRow | null> | null;
+};
+const g = globalThis as unknown as { __embedSettings?: SettingsState };
+const settingsState: SettingsState = (g.__embedSettings ??= { cached: null, loading: null });
+const SETTINGS_TTL_MS = 60_000;
+const UNCONFIGURED_TTL_MS = 5_000;
 
 export function invalidateEmbeddingSettingsCache() {
-  settingsCache = null;
+  settingsState.cached = null;
+  settingsState.loading = null; // a read begun before the write must not be cached
 }
 
 export async function embeddingSettings(): Promise<EmbeddingSettingsRow | null> {
-  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL_MS) {
-    return settingsCache.row;
+  const { cached, loading } = settingsState;
+  if (cached) {
+    const ttl = cached.row ? SETTINGS_TTL_MS : UNCONFIGURED_TTL_MS;
+    if (Date.now() - cached.at < ttl) return cached.row;
   }
-  const fresh = await embeddingSettingsUncached();
-  settingsCache = { row: fresh, at: Date.now() };
-  return fresh;
+  if (loading) return loading;
+  const load: Promise<EmbeddingSettingsRow | null> = embeddingSettingsUncached()
+    .then((row) => {
+      if (settingsState.loading === load) settingsState.cached = { row, at: Date.now() };
+      return row;
+    })
+    .finally(() => {
+      if (settingsState.loading === load) settingsState.loading = null;
+    });
+  settingsState.loading = load;
+  return load;
 }
 
 async function embeddingSettingsUncached(): Promise<EmbeddingSettingsRow | null> {

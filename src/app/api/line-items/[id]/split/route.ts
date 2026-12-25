@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
-import { subtotalCents } from "@/lib/money";
-
+import { claimTotal, recomputeClaimTotal, renumberRows } from "@/lib/claim-edits";
 import { enqueueClaimEmbeddingDebounced } from "@/lib/embeddings/queue";
 
 export const runtime = "nodejs";
@@ -37,7 +36,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     const item = await prisma.lineItem.findFirst({
       where: { id, reimbursement: { userId } },
-      include: { reimbursement: { select: { id: true, status: true } } },
+      include: {
+        reimbursement: {
+          select: {
+            id: true,
+            status: true,
+            lineItems: { select: { id: true, sortOrder: true }, orderBy: { sortOrder: "asc" } },
+          },
+        },
+      },
     });
     if (!item) throw new ApiError(404, "Line item not found", "lineItemNotFound");
     if (item.reimbursement.status !== "draft") {
@@ -52,7 +59,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       throw new ApiError(400, "Split amounts must be non-zero and sum to the original amount", "splitAmountsInvalid");
     }
 
-    const [updated, created] = await prisma.$transaction([
+    // The new half slots in directly under the original; later rows shift down.
+    const ordered = item.reimbursement.lineItems;
+    const position = ordered.findIndex((it) => it.id === id) + 1;
+    const slot = { id: "", sortOrder: position };
+
+    const [updated, created, totals] = await prisma.$transaction([
       prisma.lineItem.update({
         where: { id },
         data: { amountCents: first, isVerified: false },
@@ -67,9 +79,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           event: parsed.data.secondEvent ?? item.event,
           isVerified: false,
           isExcluded: parsed.data.secondExcluded ?? item.isExcluded,
-          sortOrder: item.sortOrder, // renumbered below to slot in right after the original
+          sortOrder: position,
         },
       }),
+      // Recomputed server-side (invariant 5): excluding one half (or splitting
+      // an excluded row into an active one) changes the active sum.
+      recomputeClaimTotal(item.reimbursementId),
+      ...renumberRows([...ordered.slice(0, position), slot, ...ordered.slice(position)]),
     ]);
 
     await prisma.auditEvent.create({
@@ -91,26 +107,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       },
     });
 
-    // Renumber so the new half sits directly under the original.
-    const all = await prisma.lineItem.findMany({
-      where: { reimbursementId: item.reimbursementId },
-      orderBy: [{ sortOrder: "asc" }],
-    });
-    const ordered = all
-      .filter((it) => it.id !== created.id)
-      .flatMap((it) => (it.id === updated.id ? [it, created] : [it]));
-    await prisma.$transaction(
-      ordered.map((it, i) => prisma.lineItem.update({ where: { id: it.id }, data: { sortOrder: i } }))
-    );
-
-    // Recompute the claim total server-side (invariant 5): excluding one half
-    // (or splitting an excluded row into an active one) changes the active
-    // sum, so the stored total would otherwise drift until the next mutation.
-    const rows = await prisma.lineItem.findMany({ where: { reimbursementId: item.reimbursementId } });
-    const totalCents = subtotalCents(rows);
-    await prisma.reimbursement.update({ where: { id: item.reimbursementId }, data: { totalCents } });
-
     enqueueClaimEmbeddingDebounced(item.reimbursement.id, userId);
-    return NextResponse.json({ original: updated, created, totalCents }, { status: 201 });
+    return NextResponse.json({ original: updated, created, totalCents: claimTotal(totals) }, { status: 201 });
   });
 }

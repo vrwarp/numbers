@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import AccountMenu from "./AccountMenu";
 import CanaryBadge from "./CanaryBadge";
 import NavTabs, { type NavLink } from "./NavTabs";
 import { ApprovalsIcon, ClaimsIcon, FinanceIcon, ManageIcon, ReceiptsIcon, SearchIcon, VouchIcon } from "./nav-icons";
 import { APPROVER_PLUS_ROLES } from "@/lib/esign/types";
+import { NAV_BADGES_EVENT } from "@/lib/nav-overflow";
 
 interface Badges {
   enabled: boolean;
@@ -50,10 +51,19 @@ export default function NavBar({
   // notifications anywhere, this badge is the ONLY way an approver parked on
   // another page learns that work arrived.
   const [badges, setBadges] = useState<Badges>({ enabled: false });
+  const badgeSeq = useRef({ sent: 0, applied: 0 });
   const loadBadges = useCallback(() => {
+    const seq = ++badgeSeq.current.sent;
     void fetch("/api/esign/badges")
-      .then((r) => (r.ok ? r.json() : { enabled: false }))
-      .then(setBadges)
+      .then(async (r) => {
+        const next: Badges = r.ok ? await r.json() : { enabled: false };
+        // A newer request (the next navigation) already answered.
+        if (seq < badgeSeq.current.applied) return;
+        badgeSeq.current.applied = seq;
+        // Unchanged badges keep their identity so a poll doesn't re-render the nav.
+        setBadges((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        if (r.ok) window.dispatchEvent(new CustomEvent(NAV_BADGES_EVENT, { detail: next }));
+      })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -74,48 +84,53 @@ export default function NavBar({
   // Receipts + Claims keep their labels and never collapse (pinned + keepLabel).
   // The role tabs compress to icons, then collapse into the account menu, lowest
   // priority first; a work badge outranks all of it (see nav-overflow.ts).
-  const links: NavLink[] = [
-    { href: "/", label: t("shoebox"), icon: <ReceiptsIcon />, priority: 100, pinned: true, keepLabel: true },
-    { href: "/claims", label: t("claims"), icon: <ClaimsIcon />, priority: 90, pinned: true, keepLabel: true },
-  ];
-  // Declared placement (SEARCH_DESIGN §7.1): labeled on desktop, compresses to
-  // an icon on narrow widths, pinned so it never vanishes into the overflow —
-  // the inline pills on Receipts/Claims are the primary mobile path anyway.
-  if (searchEnabled) {
-    links.push({ href: "/search", label: t("search"), icon: <SearchIcon />, priority: 85, pinned: true });
-  }
-  // Claims already assigned keep the tab (with its badge) even while the
-  // member has paused approvals (A10) — pausing stops new submissions, not
-  // the ones waiting on them. Paused + nothing pending ⇒ no tab.
-  if (badges.enabled && (badges.approvals ?? 0) > 0) {
-    links.push({ href: "/approvals", label: t("approvals"), icon: <ApprovalsIcon />, badge: badges.approvals, priority: 80 });
-  } else if (
-    badges.enabled &&
-    (APPROVER_PLUS_ROLES as readonly string[]).includes(badges.role ?? "") &&
-    !badges.approvalsPaused
-  ) {
-    links.push({ href: "/approvals", label: t("approvals"), icon: <ApprovalsIcon />, priority: 80 });
-  }
-  if (badges.enabled && badges.finance !== null && badges.finance !== undefined) {
-    links.push({ href: "/finance", label: t("finance"), icon: <FinanceIcon />, badge: badges.finance || undefined, priority: 70 });
-  }
-  // Attested members vouch for candidates in person — a full tab, but the
-  // least urgent one, so it compresses/overflows first.
-  if (badges.enabled && badges.vouch) {
-    links.push({ href: "/vouch", label: t("vouch"), icon: <VouchIcon />, priority: 60 });
-  }
-  // Organization administration (Budget categories, Positions, Teams, Members,
-  // Proposed changes, Admin) lives behind one entry now. On desktop it's this
-  // tab → /manage; on narrow widths it overflows into the account menu as a
-  // labeled "Manage" row (same menuTabs mechanism), so both breakpoints get a
-  // single, discoverable entry point. Lowest priority + not pinned: it's the
-  // first tab to give up its spot when the row is tight. The gate is the union
-  // of the per-tool guards (src/lib/manage-guard.ts), mirrored from the flags
-  // layout already computed.
+  // Memoized so NavTabs re-renders only when a tab really changes, not when it
+  // reports its own layout back up through onMenuChange.
   const showManage = isAdmin || canManageMinistries || canViewMembers || canManageTeams;
-  if (showManage) {
-    links.push({ href: "/manage", label: t("manage"), icon: <ManageIcon />, priority: 50 });
-  }
+  const links = useMemo(() => {
+    const links: NavLink[] = [
+      { href: "/", label: t("shoebox"), icon: <ReceiptsIcon />, priority: 100, pinned: true, keepLabel: true },
+      { href: "/claims", label: t("claims"), icon: <ClaimsIcon />, priority: 90, pinned: true, keepLabel: true },
+    ];
+    // Declared placement (SEARCH_DESIGN §7.1): labeled on desktop, compresses to
+    // an icon on narrow widths, pinned so it never vanishes into the overflow —
+    // the inline pills on Receipts/Claims are the primary mobile path anyway.
+    if (searchEnabled) {
+      links.push({ href: "/search", label: t("search"), icon: <SearchIcon />, priority: 85, pinned: true });
+    }
+    // Claims already assigned keep the tab (with its badge) even while the
+    // member has paused approvals (A10) — pausing stops new submissions, not
+    // the ones waiting on them. Paused + nothing pending ⇒ no tab.
+    if (badges.enabled && (badges.approvals ?? 0) > 0) {
+      links.push({ href: "/approvals", label: t("approvals"), icon: <ApprovalsIcon />, badge: badges.approvals, priority: 80 });
+    } else if (
+      badges.enabled &&
+      (APPROVER_PLUS_ROLES as readonly string[]).includes(badges.role ?? "") &&
+      !badges.approvalsPaused
+    ) {
+      links.push({ href: "/approvals", label: t("approvals"), icon: <ApprovalsIcon />, priority: 80 });
+    }
+    if (badges.enabled && badges.finance !== null && badges.finance !== undefined) {
+      links.push({ href: "/finance", label: t("finance"), icon: <FinanceIcon />, badge: badges.finance || undefined, priority: 70 });
+    }
+    // Attested members vouch for candidates in person — a full tab, but the
+    // least urgent one, so it compresses/overflows first.
+    if (badges.enabled && badges.vouch) {
+      links.push({ href: "/vouch", label: t("vouch"), icon: <VouchIcon />, priority: 60 });
+    }
+    // Organization administration (Budget categories, Positions, Teams, Members,
+    // Proposed changes, Admin) lives behind one entry now. On desktop it's this
+    // tab → /manage; on narrow widths it overflows into the account menu as a
+    // labeled "Manage" row (same menuTabs mechanism), so both breakpoints get a
+    // single, discoverable entry point. Lowest priority + not pinned: it's the
+    // first tab to give up its spot when the row is tight. The gate is the union
+    // of the per-tool guards (src/lib/manage-guard.ts), mirrored from the flags
+    // layout already computed.
+    if (showManage) {
+      links.push({ href: "/manage", label: t("manage"), icon: <ManageIcon />, priority: 50 });
+    }
+    return links;
+  }, [t, badges, searchEnabled, showManage]);
 
   const overflowSet = new Set(nav.overflow);
   const menuTabs = nav.menu

@@ -588,6 +588,11 @@ test("printed recovery sheet; a tablet recovers by phrase alone", async ({ brows
   await aliceTablet.page.fill('[data-testid="recover-phrase-input"]', phraseWords.join(" "));
   await aliceTablet.page.click('[data-testid="recover-phrase-submit"]');
   await expect(aliceTablet.page.getByText("Ready to sign")).toBeVisible({ timeout: 60_000 });
+  // The chip reports the member's roster status and is up before recovery ends.
+  // The device list appears only once this tablet has registered; charproof's
+  // registration overwrites the whole key document, so the next test's
+  // revocation must not overlap it.
+  await expect(aliceTablet.page.getByTestId("devices-panel")).toBeVisible({ timeout: 60_000 });
 });
 
 test("revoking the phone rotates the AMK server-side and locks it out", async () => {

@@ -8,11 +8,12 @@
  * identically whether the row expands a ceremony or opens a certificate.
  */
 
-import { type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { formatCents } from "@/lib/money";
 import { useDateLabel } from "@/lib/use-date-label";
 import { claimSubtitle } from "@/lib/claim-subtitle";
+import { zonedDayKey } from "@/lib/timezone";
 
 export interface ClaimRowData {
   ownerName: string;
@@ -44,15 +45,44 @@ function useMetaLine(c: ClaimRowData): string {
 /** Days a claim has sat waiting on the person reading this row (approver
  *  while submitted, treasurer while approved). Only surfaced once it's been
  *  a few days — fresh work doesn't need a pressure cue. */
-function waitingDays(c: ClaimRowData): number | null {
+function waitingDays(c: ClaimRowData, now = Date.now()): number | null {
   const since =
     c.status === "submitted" ? c.submittedAt : c.status === "approved" ? c.decidedAt : null;
   if (!since) return null;
-  const days = Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000);
+  const days = Math.floor((now - new Date(since).getTime()) / 86_400_000);
   return days >= 3 ? days : null;
 }
 
-export default function ClaimSummaryRow({
+/**
+ * Merge a poll's answer into the list on screen, carrying over the previous
+ * object for every claim that came back unchanged so its memoized row doesn't
+ * re-render. Rows also show time-relative text ("Today", days waiting), so a
+ * claim only carries over while that text reads the same as at `prevAt`.
+ */
+export function keepUnchangedClaims<T extends ClaimRowData & { id: string }>(
+  prev: T[] | null,
+  next: T[],
+  prevAt: number,
+  now: number,
+  timeZone: string
+): T[] {
+  if (!prev || zonedDayKey(new Date(prevAt), timeZone) !== zonedDayKey(new Date(now), timeZone)) {
+    return next;
+  }
+  const byId = new Map(prev.map((c) => [c.id, c]));
+  return next.map((c) => {
+    const old = byId.get(c.id);
+    return old &&
+      waitingDays(old, prevAt) === waitingDays(c, now) &&
+      JSON.stringify(old) === JSON.stringify(c)
+      ? old
+      : c;
+  });
+}
+
+// Memoized: the lists are unbounded history and re-render on every selection
+// tap or row toggle, while each row costs several date/message formats.
+export default memo(function ClaimSummaryRow({
   claim,
   leading,
   trailing,
@@ -95,4 +125,4 @@ export default function ClaimSummaryRow({
       </div>
     </div>
   );
-}
+});

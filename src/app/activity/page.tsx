@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { currentUserId, signInPath } from "@/auth";
 import ActivityCard from "@/components/notifications/ActivityCard";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,9 @@ export default async function ActivityPage() {
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <p className="text-sm text-stone-500">{t("subtitle")}</p>
       </div>
-      <ActivityCard />
+      <ScopedMessages scope="/activity">
+        <ActivityCard />
+      </ScopedMessages>
     </div>
   );
 }

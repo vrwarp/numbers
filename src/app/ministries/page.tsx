@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser, signInPath } from "@/auth";
 import { canManageMinistries } from "@/lib/ministries-guard";
 import BudgetCategories from "@/components/BudgetCategories";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +15,9 @@ export default async function MinistriesPage() {
   const user = await currentUser();
   if (!user) redirect(signInPath("/ministries"));
   if (!canManageMinistries(user)) redirect("/");
-  return <BudgetCategories />;
+  return (
+    <ScopedMessages scope="/ministries">
+      <BudgetCategories />
+    </ScopedMessages>
+  );
 }

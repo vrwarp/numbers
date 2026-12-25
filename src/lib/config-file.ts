@@ -36,10 +36,15 @@ function warnBadConfigFile(file: string, detail: string): void {
 
 function loadFileConfig(): Record<string, string> {
   const file = configFilePath();
-  let stat: fs.Stats;
+  let stat: fs.Stats | undefined;
   try {
-    stat = fs.statSync(file);
+    // Env-only deployments have no file, and this runs many times per request:
+    // don't pay for an exception (with its stack trace) on each lookup.
+    stat = fs.statSync(file, { throwIfNoEntry: false });
   } catch {
+    // unreadable → treated like a missing file
+  }
+  if (!stat) {
     cache = null; // no file (or unreadable) → env-only
     return {};
   }

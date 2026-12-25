@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser, signInPath } from "@/auth";
 import { canViewMembers } from "@/lib/members-guard";
 import MembersDirectory from "@/components/MembersDirectory";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +18,9 @@ export default async function MembersPage() {
   const user = await currentUser();
   if (!user) redirect(signInPath("/members"));
   if (!canViewMembers(user)) redirect("/");
-  return <MembersDirectory />;
+  return (
+    <ScopedMessages scope="/members">
+      <MembersDirectory />
+    </ScopedMessages>
+  );
 }

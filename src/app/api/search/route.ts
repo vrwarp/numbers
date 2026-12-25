@@ -29,15 +29,16 @@ export async function POST(req: NextRequest) {
     const parsed = BodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new ApiError(400, "Invalid search request", "searchInvalid");
 
-    const caps = await searchCapabilitiesFor(userId);
     // Omitted scope means "mine" for EVERYONE — role-holders reach the
     // cross-tenant scopes only by asking explicitly.
     const scope = parsed.data.scope ?? "mine";
-    if (scope === "all" && !caps.canAll) throw new ApiError(404, "Not found", "notFound");
-    if (scope === "decided" && !caps.canDecided) throw new ApiError(404, "Not found", "notFound");
+    // Your own items need no grant; only a wider scope reads the capabilities.
+    const caps = scope === "mine" ? null : await searchCapabilitiesFor(userId);
+    if (scope === "all" && !caps?.canAll) throw new ApiError(404, "Not found", "notFound");
+    if (scope === "decided" && !caps?.canDecided) throw new ApiError(404, "Not found", "notFound");
     // Team scope (§6.3 team amendment): membership-derived, standard 404 when
     // the caller holds no team read grant.
-    if (scope === "team" && !caps.canTeam) throw new ApiError(404, "Not found", "notFound");
+    if (scope === "team" && !caps?.canTeam) throw new ApiError(404, "Not found", "notFound");
     // decided/team browse their sets on an empty query; other scopes need one.
     if (!parsed.data.query.trim() && scope !== "decided" && scope !== "team") {
       throw new ApiError(400, "Empty query", "searchEmptyQuery");
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
 
     const result = await runSearch({
       userId,
-      isRoleHolder: caps.canAll,
+      isRoleHolder: !!caps?.canAll,
       query: parsed.data.query,
       types: parsed.data.types ?? ["receipt", "claim"],
       scope,
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
     // Remember the query for the cross-device "Recent searches" dropdown. Only
     // first-page runs (no cursor) so "Show more" pagination doesn't re-record;
     // best-effort and never blocks the response.
-    if (!parsed.data.cursor) await recordSearchHistory(userId, parsed.data.query);
+    if (!parsed.data.cursor) void recordSearchHistory(userId, parsed.data.query);
     return NextResponse.json(result);
   });
 }

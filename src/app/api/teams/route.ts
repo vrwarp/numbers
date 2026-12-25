@@ -67,46 +67,77 @@ export async function PUT(req: Request) {
       }
     }
 
-    // Every member must be a real user.
-    const memberIds = [...new Set(rows.flatMap((r) => r.members.map((m) => m.userId)))];
+    const existing = await prisma.team.findMany({
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        active: true,
+        sortOrder: true,
+        members: { select: { userId: true } },
+        ministries: { select: { code: true } },
+      },
+    });
+    const existingById = new Map(existing.map((e) => [e.id, e]));
+
+    // Every member must be a real user. Current members are known users already
+    // (the FK cascades), so only newly added ones cost a lookup.
+    const known = new Set(existing.flatMap((e) => e.members.map((m) => m.userId)));
+    const memberIds = [
+      ...new Set(rows.flatMap((r) => r.members.map((m) => m.userId)).filter((id) => !known.has(id))),
+    ];
     if (memberIds.length) {
       const found = await prisma.user.findMany({
         where: { id: { in: memberIds } },
         select: { id: true },
       });
-      const known = new Set(found.map((u) => u.id));
+      for (const u of found) known.add(u.id);
       for (const id of memberIds) {
         if (!known.has(id)) {
           throw new ApiError(400, `Unknown member: ${id}`, "team.unknownMember", { id });
         }
       }
     }
-
-    const existing = await prisma.team.findMany({ select: { id: true } });
-    const existingIds = new Set(existing.map((e) => e.id));
     const keptIds = new Set(
-      rows.filter((r) => r.id && existingIds.has(r.id)).map((r) => r.id as string)
+      rows.filter((r) => r.id && existingById.has(r.id)).map((r) => r.id as string)
     );
 
     const writes: Prisma.PrismaPromise<unknown>[] = [];
-    // Upsert each team and replace its members/codes wholesale — trivial at
-    // church scale, and it keeps the payload authoritative.
+    // Upsert each team and replace its members/codes wholesale, which keeps the
+    // payload authoritative. The editor always sends the whole catalog, so rows,
+    // member lists, and code lists that already match are left alone.
+    const sameSet = (current: string[], next: string[]) => {
+      const have = new Set(current);
+      return have.size === next.length && next.every((v) => have.has(v));
+    };
     rows.forEach((r, i) => {
       const data = { name: r.name, description: r.description, active: r.active, sortOrder: i };
       const memberSeen = new Set<string>();
       const members = r.members.filter((m) => !memberSeen.has(m.userId) && memberSeen.add(m.userId));
       const codes = [...new Set(r.codes)];
-      if (r.id && existingIds.has(r.id)) {
-        const id = r.id;
-        writes.push(prisma.team.update({ where: { id }, data }));
-        writes.push(prisma.teamMember.deleteMany({ where: { teamId: id } }));
-        members.forEach((m) =>
-          writes.push(prisma.teamMember.create({ data: { teamId: id, userId: m.userId } }))
-        );
-        writes.push(prisma.teamMinistry.deleteMany({ where: { teamId: id } }));
-        codes.forEach((code) =>
-          writes.push(prisma.teamMinistry.create({ data: { teamId: id, code } }))
-        );
+      const current = r.id ? existingById.get(r.id) : undefined;
+      if (current) {
+        const id = current.id;
+        if ((Object.keys(data) as (keyof typeof data)[]).some((k) => current[k] !== data[k])) {
+          writes.push(prisma.team.update({ where: { id }, data }));
+        }
+        const memberIds = members.map((m) => m.userId);
+        if (!sameSet(current.members.map((m) => m.userId), memberIds)) {
+          writes.push(prisma.teamMember.deleteMany({ where: { teamId: id } }));
+          if (memberIds.length) {
+            writes.push(
+              prisma.teamMember.createMany({ data: memberIds.map((userId) => ({ teamId: id, userId })) })
+            );
+          }
+        }
+        if (!sameSet(current.ministries.map((m) => m.code), codes)) {
+          writes.push(prisma.teamMinistry.deleteMany({ where: { teamId: id } }));
+          if (codes.length) {
+            writes.push(
+              prisma.teamMinistry.createMany({ data: codes.map((code) => ({ teamId: id, code })) })
+            );
+          }
+        }
       } else {
         writes.push(
           prisma.team.create({

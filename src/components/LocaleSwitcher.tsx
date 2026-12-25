@@ -4,6 +4,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { LOCALES, LOCALE_COOKIE, LOCALE_LABELS, LOCALE_SHORT_LABELS } from "@/lib/locales";
 
+/** The last language picked on this page load, across every mounted switcher. */
+let lastRequested: string | null = null;
+
 /**
  * Language picker. The cookie is the runtime source of truth — written here,
  * read by src/i18n/request.ts on the refresh; when signed in the choice is
@@ -44,7 +47,11 @@ export default function LocaleSwitcher({
         body: JSON.stringify({ locale: next }),
       }).catch(() => {});
     }
-    router.refresh();
+    // Tapping the language already on screen records the choice, but there is
+    // nothing to re-render — unless a switch away from it is still in flight.
+    const settled = next === locale && (lastRequested ?? locale) === locale;
+    lastRequested = next;
+    if (!settled) router.refresh();
   }
 
   const options = LOCALES.map((l) => (

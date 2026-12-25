@@ -17,10 +17,8 @@ export async function GET(req: NextRequest) {
       entityParam === "ministry" || entityParam === "team" || entityParam === "position"
         ? (entityParam as CatalogEntity)
         : undefined;
-    const [drafts, manageable] = await Promise.all([
-      listCatalogDrafts(userId, { entity }),
-      manageableEntities(userId),
-    ]);
+    const manageable = await manageableEntities(userId);
+    const drafts = await listCatalogDrafts(userId, { entity, manageable });
     return NextResponse.json({ drafts, manageable });
   });
 }

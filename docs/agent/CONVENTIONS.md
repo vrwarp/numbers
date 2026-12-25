@@ -78,6 +78,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   their canonical key (translate the canonical); a message that quotes another element
   drafts after it with the live translation injected as `mustContain`; both invariants are
   test-enforced in every locale, so drafting order can never silently diverge them.
+- **The browser only gets the namespaces its route needs.** The whole catalog is >100 KB,
+  so the layout ships `BASE_MESSAGES` and each page wraps its client tree in
+  `<ScopedMessages scope="/route">`; the lists live in `src/i18n/client-messages.ts`. A
+  client component that starts using a new namespace (or moves to another page) must be
+  covered there, or it renders raw keys — tests/unit/client-messages.test.ts walks the
+  import graph and fails when one is missing. Server components are unaffected.
 - Locale resolution: `numbers_locale` cookie → Accept-Language → en
   (src/i18n/request.ts); `User.locale` is the durable copy, reconciled at sign-in
   (src/i18n/cookie.ts). No URL locale routing, no middleware.

@@ -34,6 +34,18 @@ function clampOffset(offset: number | undefined): number {
   return Math.floor(offset);
 }
 
+/** A short page already proves the total, so the COUNT (a full scan of the
+ *  owner's rows under a `contains` query) only runs when more may follow. */
+async function totalOf(
+  rowCount: number,
+  limit: number,
+  offset: number,
+  count: () => Promise<number>
+): Promise<number> {
+  if (rowCount < limit && (rowCount > 0 || offset === 0)) return offset + rowCount;
+  return count();
+}
+
 function money(cents: number) {
   return { cents, amount: centsToDollarString(cents) };
 }
@@ -120,16 +132,14 @@ export async function listReceipts(
         }
       : {}),
   };
-  const [rows, total] = await Promise.all([
-    prisma.receipt.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      select: RECEIPT_SELECT,
-      take: limit,
-      skip: offset,
-    }),
-    prisma.receipt.count({ where }),
-  ]);
+  const rows = await prisma.receipt.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    select: RECEIPT_SELECT,
+    take: limit,
+    skip: offset,
+  });
+  const total = await totalOf(rows.length, limit, offset, () => prisma.receipt.count({ where }));
   return {
     receipts: (rows as ReceiptRow[]).map(receiptDto),
     total,
@@ -145,7 +155,27 @@ export async function getReceipt(userId: string, receiptId: string) {
 
 // --- Claims (reimbursements) ------------------------------------------------
 
-function claimSummaryDto(c: {
+/** Only what claimSummaryDto reads — so ledger ids/keys, packet hashes and the
+ *  public token are never even loaded for an MCP call. */
+const CLAIM_SELECT = {
+  id: true,
+  status: true,
+  totalCents: true,
+  singleMinistry: true,
+  claimMinistry: true,
+  claimEvent: true,
+  claimDescription: true,
+  checkNumber: true,
+  createdAt: true,
+  updatedAt: true,
+  generatedAt: true,
+  submittedAt: true,
+  decidedAt: true,
+  paidAt: true,
+  archivedAt: true,
+} as const;
+
+type ClaimSummaryRow = {
   id: string;
   status: string;
   totalCents: number;
@@ -161,8 +191,9 @@ function claimSummaryDto(c: {
   decidedAt: Date | null;
   paidAt: Date | null;
   archivedAt: Date | null;
-  _count?: { lineItems: number; receipts: number };
-}) {
+};
+
+function claimSummaryDto(c: ClaimSummaryRow, counts: { lineItems: number; receipts: number }) {
   return {
     id: c.id,
     status: c.status,
@@ -172,8 +203,8 @@ function claimSummaryDto(c: {
     event: c.claimEvent,
     singleMinistry: c.singleMinistry,
     checkNumber: c.checkNumber || null,
-    lineItemCount: c._count?.lineItems,
-    receiptCount: c._count?.receipts,
+    lineItemCount: counts.lineItems,
+    receiptCount: counts.receipts,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     // The lifecycle timestamps a "where is my claim" question needs.
@@ -206,18 +237,16 @@ export async function listClaims(
         }
       : {}),
   };
-  const [rows, total] = await Promise.all([
-    prisma.reimbursement.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: { _count: { select: { lineItems: true, receipts: true } } },
-      take: limit,
-      skip: offset,
-    }),
-    prisma.reimbursement.count({ where }),
-  ]);
+  const rows = await prisma.reimbursement.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    select: { ...CLAIM_SELECT, _count: { select: { lineItems: true, receipts: true } } },
+    take: limit,
+    skip: offset,
+  });
+  const total = await totalOf(rows.length, limit, offset, () => prisma.reimbursement.count({ where }));
   return {
-    claims: rows.map(claimSummaryDto),
+    claims: rows.map((c) => claimSummaryDto(c, c._count)),
     total,
     nextOffset: offset + rows.length < total ? offset + rows.length : null,
   };
@@ -226,8 +255,8 @@ export async function listClaims(
 export async function getClaim(userId: string, claimId: string) {
   const c = await prisma.reimbursement.findFirst({
     where: { id: claimId, userId },
-    include: {
-      _count: { select: { lineItems: true, receipts: true } },
+    select: {
+      ...CLAIM_SELECT,
       lineItems: {
         orderBy: { sortOrder: "asc" },
         select: {
@@ -266,7 +295,7 @@ export async function getClaim(userId: string, claimId: string) {
   }));
   const active = lineItems.filter((it) => !it.isExcluded);
   return {
-    ...claimSummaryDto(c),
+    ...claimSummaryDto(c, { lineItems: c.lineItems.length, receipts: c.receipts.length }),
     // A drafting assistant needs to know exactly what still blocks the human
     // gate (invariant 3): every active row verified with a ministry.
     verification: {

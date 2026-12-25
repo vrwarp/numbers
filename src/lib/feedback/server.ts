@@ -107,7 +107,7 @@ export async function createFeedbackReport(
   // gated it (off by default, previewed, never on a sensitive surface).
   if (typeof input.screenshot === "string" && input.screenshot.startsWith("data:image/")) {
     try {
-      const rel = saveFeedbackScreenshot(report.id, input.screenshot);
+      const rel = await saveFeedbackScreenshot(report.id, input.screenshot);
       if (rel) {
         await prisma.feedbackReport.update({
           where: { id: report.id },

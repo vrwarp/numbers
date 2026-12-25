@@ -2,13 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { compressReceiptImage, isSupportedUpload } from "@/lib/image";
-import { saveReceiptFile } from "@/lib/storage";
+import { bufferBody, saveReceiptFile } from "@/lib/storage";
 import { createId } from "@paralleldrive/cuid2";
 import { createHash } from "crypto";
+import { promisify } from "util";
+import { gzip } from "zlib";
 import { enqueueReceiptEmbedding } from "@/lib/embeddings/queue";
 import { enqueueReceiptAnnotation } from "@/lib/extraction/queue";
 
 export const runtime = "nodejs";
+
+const gzipAsync = promisify(gzip);
 
 /** List the caller's receipts (Shoebox) with the claims each one is on and
  *  the state of their background AI annotation (the card's read-status chip).
@@ -56,8 +60,34 @@ export async function GET(req: NextRequest) {
       annotation: annotatedAt ? "ready" : jobStatus.get(r.id) === "failed" ? "failed" : "pending",
       annotationSource,
     }));
+    // Next's built-in compression skips route-handler responses, and this list
+    // is ~400 repetitive bytes per receipt (124 KB → 8 KB for 320 receipts).
+    if (receipts.length > 5 && /\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
+      const body = await gzipAsync(JSON.stringify({ receipts }));
+      return new NextResponse(bufferBody(body), {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Encoding": "gzip",
+          Vary: "Accept-Encoding",
+        },
+      });
+    }
     return NextResponse.json({ receipts });
   });
+}
+
+/** Files validated + compressed at once within one upload; the rows are still
+ *  written one by one in upload order. */
+const PREPARE_CONCURRENCY = 2;
+
+async function prepareUpload(file: File) {
+  if (!isSupportedUpload(file.type)) {
+    throw new ApiError(415, `Unsupported file type: ${file.type || "unknown"}`, "unsupportedFileType", { type: file.type || "unknown" });
+  }
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (raw.length === 0) throw new ApiError(400, `Empty file: ${file.name}`, "emptyFile", { name: file.name });
+  if (file.type === "application/pdf") return { data: raw, mimeType: file.type, ext: "pdf" };
+  return { ...(await compressReceiptImage(raw)), ext: "webp" };
 }
 
 /**
@@ -74,22 +104,17 @@ export async function POST(req: NextRequest) {
     const note = String(form.get("note") ?? "").trim().slice(0, 300);
 
     const created = [];
+    const prepared: ReturnType<typeof prepareUpload>[] = [];
+    let next = 0;
     for (const file of files) {
-      if (!isSupportedUpload(file.type)) {
-        throw new ApiError(415, `Unsupported file type: ${file.type || "unknown"}`, "unsupportedFileType", { type: file.type || "unknown" });
+      while (next < files.length && prepared.length < PREPARE_CONCURRENCY) {
+        const p = prepareUpload(files[next++]);
+        // A bad file rejects the request on ITS turn, after the files before it
+        // are stored; until then the rejection must not count as unhandled.
+        p.catch(() => {});
+        prepared.push(p);
       }
-      const raw = Buffer.from(await file.arrayBuffer());
-      if (raw.length === 0) throw new ApiError(400, `Empty file: ${file.name}`, "emptyFile", { name: file.name });
-
-      let data: Buffer = raw;
-      let mimeType = file.type;
-      let ext = "pdf";
-      if (file.type !== "application/pdf") {
-        const compressed = await compressReceiptImage(raw);
-        data = compressed.data;
-        mimeType = compressed.mimeType;
-        ext = "webp";
-      }
+      const { data, mimeType, ext } = await prepared.shift()!;
 
       const id = createId();
       const filePath = await saveReceiptFile(userId, `${id}.${ext}`, data);

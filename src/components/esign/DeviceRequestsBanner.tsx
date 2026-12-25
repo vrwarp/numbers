@@ -13,12 +13,16 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { loadEnv, custodyFor, type EsignEnv } from "@/lib/esign/client";
-import { watchPendingRequests, type PendingDeviceRequest } from "@/lib/esign/devices";
-import { PendingRequestPrompt } from "./DeviceManager";
+// Types only: this module is in the root layout, so a static import of the
+// e-sign client or DeviceManager would ship the whole ceremony stack to every
+// page. It loads on demand, once the registry says this member needs it.
+import type { EsignEnv } from "@/lib/esign/client";
+import type { PendingDeviceRequest } from "@/lib/esign/devices";
+import type { PendingRequestPrompt } from "./DeviceManager";
 
 export default function DeviceRequestsBanner() {
   const [env, setEnv] = useState<EsignEnv | null>(null);
+  const [Prompt, setPrompt] = useState<typeof PendingRequestPrompt | null>(null);
   const [requests, setRequests] = useState<PendingDeviceRequest[]>([]);
   const unsubRef = useRef<(() => void) | null>(null);
 
@@ -27,12 +31,23 @@ export default function DeviceRequestsBanner() {
     let unsubAuth: (() => void) | null = null;
     const attach = async (loaded: EsignEnv) => {
       try {
+        const [{ custodyFor }, { watchPendingRequests }] = await Promise.all([
+          import("@/lib/esign/client"),
+          import("@/lib/esign/devices"),
+        ]);
         // Only a device that can actually unwrap the keys can approve.
         if ((await custodyFor(loaded).deviceStatus()) !== "ready") return;
         if (cancelled) return;
         setEnv(loaded);
         unsubRef.current = await watchPendingRequests(loaded, (reqs) => {
-          if (!cancelled) setRequests(reqs);
+          if (cancelled) return;
+          setRequests(reqs);
+          if (reqs.length === 0) return;
+          import("./DeviceManager")
+            .then((mod) => {
+              if (!cancelled) setPrompt(() => mod.PendingRequestPrompt);
+            })
+            .catch(() => {});
         });
         if (cancelled) unsubRef.current?.();
       } catch {
@@ -41,14 +56,19 @@ export default function DeviceRequestsBanner() {
     };
     void (async () => {
       try {
-        const loaded = await loadEnv();
+        const res = await fetch("/api/esign/registry");
+        if (!res.ok || cancelled) return;
+        const loaded = (await res.json()) as EsignEnv;
         if (cancelled) return;
         if (!loaded.bootstrapped || !loaded.enabled || loaded.allowed === false || !loaded.me.identityStatus)
           return;
         if (loaded.backend === "firestore") {
           // Attach only once a matching Firebase session exists (see header).
           let fired = false;
-          const { onMatchingFirebaseAuth } = await import("@/lib/esign/firebase-client");
+          const { configureFirebase, onMatchingFirebaseAuth } = await import(
+            "@/lib/esign/firebase-client"
+          );
+          if (loaded.firebaseConfig) configureFirebase(loaded.firebaseConfig, loaded.me.email);
           unsubAuth = await onMatchingFirebaseAuth(() => {
             if (fired || cancelled) return;
             fired = true;
@@ -75,12 +95,12 @@ export default function DeviceRequestsBanner() {
     };
   }, []);
 
-  if (!env || requests.length === 0) return null;
+  if (!env || !Prompt || requests.length === 0) return null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-2 px-4 pt-4">
       {requests.map((request) => (
-        <PendingRequestPrompt
+        <Prompt
           key={request.deviceId}
           env={env}
           request={request}

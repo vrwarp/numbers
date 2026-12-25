@@ -1,6 +1,16 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,13 +25,9 @@ import {
   type MinistryEntry,
 } from "@/lib/ministries";
 import { centsToDollarString, formatCents, parseDollarsToCents, subtotalCents } from "@/lib/money";
-import ReceiptImageEditor from "@/components/ReceiptImageEditor";
-import AddReceiptsDialog from "@/components/AddReceiptsDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import ManualEntryDialog from "@/components/ManualEntryDialog";
-import PanZoomImage from "@/components/PanZoomImage";
-import PdfReceiptPreview from "@/components/PdfReceiptPreview";
-import EsignPanel, { SubmitDialog } from "@/components/esign/EsignPanel";
+import PanZoomImageBase from "@/components/PanZoomImage";
+import PdfReceiptPreviewBase from "@/components/PdfReceiptPreview";
 import {
   hasSigningSession,
   loadEnv,
@@ -34,6 +40,63 @@ import { useApiErrorMessage } from "@/lib/use-api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useModalDismiss } from "@/lib/use-modal-dismiss";
 import { deliverPdf, pdfFile, sharePdf, downloadBlob } from "@/lib/pdf-delivery";
+
+// None of these is on screen when a claim opens, so none belongs in the
+// bundle the review screen waits for. `warmDialogs` fetches the draft's three
+// once the page has settled, so the tap that opens one doesn't wait either.
+//
+// Not next/dynamic: it suspends on first render even when the chunk is already
+// here, and without its own boundary that swaps the whole screen for the
+// route's loading.tsx (and drops the tap's focus activation).
+function onDemand<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let loaded: ComponentType<P> | undefined;
+  const preload = () => load().then((c) => (loaded = c));
+  function OnDemand(props: P) {
+    const [Component, setComponent] = useState(() => loaded);
+    const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+    useEffect(() => {
+      if (Component) return;
+      let live = true;
+      preload().then(
+        (c) => live && setComponent(() => c),
+        (error: unknown) => live && setFailure({ error })
+      );
+      return () => {
+        live = false;
+      };
+    }, [Component]);
+    if (failure) throw failure.error;
+    return Component ? <Component {...props} /> : null;
+  }
+  return Object.assign(OnDemand, { preload });
+}
+
+const ReceiptImageEditor = onDemand(() =>
+  import("@/components/ReceiptImageEditor").then((m) => m.default)
+);
+const AddReceiptsDialog = onDemand(() =>
+  import("@/components/AddReceiptsDialog").then((m) => m.default)
+);
+const ManualEntryDialog = onDemand(() =>
+  import("@/components/ManualEntryDialog").then((m) => m.default)
+);
+const EsignPanel = onDemand(() => import("@/components/esign/EsignPanel").then((m) => m.default));
+const SubmitDialog = onDemand(() =>
+  import("@/components/esign/EsignPanel").then((m) => m.SubmitDialog)
+);
+const WARM_DELAY_MS = 1500;
+/** Best-effort: a failed warm-up just leaves the fetch to the tap itself. */
+function warmDialogs(esign: boolean) {
+  const loads: Promise<unknown>[] = esign
+    ? [EsignPanel.preload(), SubmitDialog.preload()]
+    : [ReceiptImageEditor.preload(), AddReceiptsDialog.preload(), ManualEntryDialog.preload()];
+  for (const load of loads) load.catch(() => {});
+}
+
+// All-primitive props: a claim edit re-renders this screen several times, and
+// the receipt viewers never need to follow.
+const PanZoomImage = memo(PanZoomImageBase);
+const PdfReceiptPreview = memo(PdfReceiptPreviewBase);
 
 /** Statuses in which the packet is under signature — the stored bytes are
  *  frozen, downloads must NOT regenerate, and only paid blocks revert. */
@@ -129,6 +192,54 @@ interface FanOutUndo {
   source: "ai" | "manual";
 }
 
+/**
+ * Take the server's rows but keep the previous object for every row that came
+ * back unchanged, so the memoized rows only re-render where something moved.
+ */
+export function reuseUnchangedRows<T extends { id: string }>(prev: readonly T[], next: T[]): T[] {
+  const prevById = new Map(prev.map((it) => [it.id, it]));
+  return next.map((it) => {
+    const old = prevById.get(it.id);
+    if (!old) return it;
+    const keys = Object.keys(it) as (keyof T)[];
+    return keys.length === Object.keys(old).length && keys.every((k) => Object.is(old[k], it[k]))
+      ? old
+      : it;
+  });
+}
+
+/** A full server claim over the one on screen. */
+function mergeClaim(prev: Claim | null, next: Claim): Claim {
+  return prev ? { ...next, lineItems: reuseUnchangedRows(prev.lineItems, next.lineItems) } : next;
+}
+
+type SortableRow = { id: string; sortOrder: number };
+
+function renumber<T extends SortableRow>(rows: T[]): T[] {
+  return rows.map((it, i) => (it.sortOrder === i ? it : { ...it, sortOrder: i }));
+}
+
+const bySortOrder = (a: SortableRow, b: SortableRow) => a.sortOrder - b.sortOrder;
+
+/** Mirror of the split route's renumbering: the new half sits right under the original. */
+export function applySplit<T extends SortableRow>(rows: readonly T[], original: T, created: T): T[] {
+  return renumber(
+    [...rows]
+      .sort(bySortOrder)
+      .flatMap((it) => (it.id === original.id ? [original, created] : it.id === created.id ? [] : [it]))
+  );
+}
+
+/** Mirror of the merge route: the merged-away row goes, its survivor takes the sum. */
+export function applyMerge<T extends SortableRow>(rows: readonly T[], mergedId: string, survivor: T): T[] {
+  return renumber(
+    [...rows]
+      .sort(bySortOrder)
+      .filter((it) => it.id !== mergedId)
+      .map((it) => (it.id === survivor.id ? survivor : it))
+  );
+}
+
 /** "Amazon — 06/04/2026", falling back to the uploaded file name until extraction runs. */
 function receiptLabel(receipt: ReceiptInfo): string {
   if (!receipt.merchant) return receipt.originalName;
@@ -158,6 +269,24 @@ const DEFAULT_MINISTRY_CATALOG: MinistryCatalog = {
 };
 const MinistryCatalogContext = createContext<MinistryCatalog>(DEFAULT_MINISTRY_CATALOG);
 const useMinistryCatalog = () => useContext(MinistryCatalogContext);
+
+/** The catalog's grouped options, shared by every ministry <select> and
+ *  skipped entirely when a row re-renders for anything but a catalog change. */
+const MinistryOptions = memo(function MinistryOptions({
+  groups,
+}: {
+  groups: MinistryCatalog["groups"];
+}) {
+  return groups.map((group) => (
+    <optgroup key={group.label} label={group.label}>
+      {group.options.map((m) => (
+        <option key={m} value={m}>
+          {m}
+        </option>
+      ))}
+    </optgroup>
+  ));
+});
 
 /** The account-code chip + name for a composed ministry value; a neutral chip
  *  for free-text ("Other…") values that carry no code. */
@@ -400,7 +529,13 @@ export default function ReviewClaim({
         // not strip an existing row of its code chip and group context.
         const retired = new Set(data.retired ?? []);
         setMinistryCatalog({
-          groups: data.groups ?? DEFAULT_MINISTRY_CATALOG.groups,
+          // An uncustomised catalog is the built-in list the pickers already
+          // rendered; keeping that array spares every <select> a rebuild.
+          groups:
+            data.groups &&
+            JSON.stringify(data.groups) !== JSON.stringify(DEFAULT_MINISTRY_CATALOG.groups)
+              ? data.groups
+              : DEFAULT_MINISTRY_CATALOG.groups,
           entries: data.entries,
           isKnown: (v) => values.has(v) || retired.has(v),
           isRetired: (v) => retired.has(v),
@@ -413,6 +548,7 @@ export default function ReviewClaim({
   // The row whose inline "split off a portion" editor is open (only one at a
   // time). The editor lives in the row so the receipt image stays in view.
   const [splitOpenId, setSplitOpenId] = useState<string | null>(null);
+  const closeSplit = useCallback(() => setSplitOpenId(null), []);
   const [coachDismissed, setCoachDismissed] = useState(true);
   const [downloading, setDownloading] = useState(false);
   // E-sign availability drives whether the action bar offers a "Submit for
@@ -502,12 +638,37 @@ export default function ReviewClaim({
       setError(apiError(await res.json().catch(() => null), t("loadFailed")));
       return;
     }
-    setClaim((await res.json()).reimbursement);
+    const { reimbursement } = await res.json();
+    setClaim((prev) => mergeClaim(prev, reimbursement));
   }, [apiError, claimId, t]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const claimRef = useRef(claim);
+  claimRef.current = claim;
+  // Split and merge answer with the rows they touched, so the screen can apply
+  // them without refetching the claim. Rows that no longer add up to the
+  // server's total mean something else moved (another tab, a queued edit) —
+  // only then is the full reload needed.
+  const applyRowChange = useCallback(
+    async (
+      totalCents: number,
+      change: (rows: LineItem[]) => LineItem[],
+      settings: Partial<Pick<Claim, "singleMinistry">> = {}
+    ) => {
+      const current = claimRef.current;
+      if (!current || subtotalCents(change(current.lineItems)) !== totalCents) {
+        await load();
+        return;
+      }
+      setClaim((prev) =>
+        prev ? { ...prev, ...settings, totalCents, lineItems: change(prev.lineItems) } : prev
+      );
+    },
+    [load]
+  );
 
   // Waiting on payment (approved → paid) should also resolve itself, mirroring
   // EsignPanel's submitted-state auto-refresh. Only these waiting-on-others
@@ -530,6 +691,24 @@ export default function ReviewClaim({
     intervalMs: 90_000,
     paused: !esignUnattested,
   });
+
+  const isDraftClaim = claim?.status === "draft";
+  useEffect(() => {
+    if (!isDraftClaim) return;
+    const timer = setTimeout(() => warmDialogs(false), WARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isDraftClaim]);
+  // Same for the submit ceremony, for the users who can actually run it.
+  const canSubmitForApproval =
+    !!esignEnv?.enabled &&
+    esignEnv.allowed !== false &&
+    esignEnv.me.identityStatus === "attested" &&
+    (isDraftClaim || claim?.status === "generated");
+  useEffect(() => {
+    if (!canSubmitForApproval) return;
+    const timer = setTimeout(() => warmDialogs(true), WARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [canSubmitForApproval]);
 
   // Esc closes the setup callout and hands focus back to its trigger (it is a
   // region, not a dialog — no trap, but the keyboard path must round-trip).
@@ -648,7 +827,8 @@ export default function ReviewClaim({
             await load();
             return;
           }
-          setClaim((await res.json()).reimbursement);
+          const { reimbursement } = await res.json();
+          setClaim((prev) => mergeClaim(prev, reimbursement));
         } catch {
           setError(t("updateFailed"));
         }
@@ -666,12 +846,13 @@ export default function ReviewClaim({
             setError(apiError(await res.json().catch(() => null), t("mergeFailed")));
             return;
           }
-          await load();
+          const { lineItem, totalCents } = await res.json();
+          await applyRowChange(totalCents, (rows) => applyMerge(rows, itemId, lineItem));
         } catch {
           setError(t("mergeFailed"));
         }
       }),
-    [apiError, enqueue, load, t]
+    [apiError, applyRowChange, enqueue, t]
   );
 
   // Carve a portion off a row in one step. `firstAmountCents` stays on the
@@ -726,15 +907,20 @@ export default function ReviewClaim({
             await load();
             return;
           }
+          const { original, created, totalCents } = await res.json();
           setSplitOpenId(null);
-          await load();
+          await applyRowChange(
+            totalCents,
+            (rows) => applySplit(rows, original, created),
+            opts.switchToMultiple ? { singleMinistry: false } : {}
+          );
         } catch {
           setError(t("splitFailed"));
           await load();
         }
       });
     },
-    [apiError, claimId, enqueue, load, t]
+    [apiError, applyRowChange, claimId, enqueue, load, t]
   );
 
   const groups = useMemo(() => {
@@ -914,7 +1100,37 @@ export default function ReviewClaim({
     if (!undo) return;
     setFanOutUndo(null);
     patchClaim(undo.restoreClaim);
+    // Restoring a single-ministry claim mirrors its ministry/event back onto
+    // every active row, unverified — a row that was exactly that needs no PATCH
+    // of its own, only the optimistic restore.
+    const { singleMinistry, claimMinistry, claimEvent } = undo.restoreClaim;
+    const mirrored = new Set(
+      undo.rows
+        .filter(
+          (row) =>
+            singleMinistry &&
+            !row.isVerified &&
+            row.ministry === claimMinistry &&
+            row.event === claimEvent
+        )
+        .map((row) => row.id)
+    );
+    if (mirrored.size > 0) {
+      setClaim((prev) =>
+        prev
+          ? {
+              ...prev,
+              lineItems: prev.lineItems.map((it) =>
+                mirrored.has(it.id)
+                  ? { ...it, ministry: claimMinistry, event: claimEvent, isVerified: false }
+                  : it
+              ),
+            }
+          : prev
+      );
+    }
     for (const row of undo.rows) {
+      if (mirrored.has(row.id)) continue;
       patchItem(row.id, { ministry: row.ministry, event: row.event, isVerified: row.isVerified });
     }
   }
@@ -1018,7 +1234,9 @@ export default function ReviewClaim({
       if (!(await deliverPdf(blob, filename))) {
         setPdfReady({ blob, filename });
       }
-      await load();
+      // Generation moves the claim to `generated`; an archived packet is a
+      // plain read that changes nothing.
+      if (!signed) await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pdfFailed"));
     } finally {
@@ -1038,6 +1256,9 @@ export default function ReviewClaim({
       await flushMutations();
       const res = await fetch(`/api/reimbursements/${claim!.id}/pdf`, { method: "POST" });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("pdfFailed")));
+      // The transition is committed before the headers arrive — drop the
+      // multi-megabyte body instead of downloading it for nothing.
+      void res.body?.cancel().catch(() => {});
       await load();
       return true;
     } catch (e) {
@@ -1192,7 +1413,11 @@ export default function ReviewClaim({
           return;
         }
         const { lineItems, totalCents } = await res.json();
-        setClaim((prev) => (prev ? { ...prev, totalCents, lineItems } : prev));
+        setClaim((prev) =>
+          prev
+            ? { ...prev, totalCents, lineItems: reuseUnchangedRows(prev.lineItems, lineItems) }
+            : prev
+        );
       } catch {
         setError(t("updateFailed"));
       }
@@ -1238,7 +1463,7 @@ export default function ReviewClaim({
       {/* The post-submission panel (verify banner, reject/resubmit, certificate).
           `generated`'s submit-for-approval CTA now lives in the action bar, so
           this only renders once the packet is actually under signature. */}
-      {((SIGNED_STATUSES as readonly string[]).includes(claim.status) ||
+      {(isSigned ||
         // Orphan recovery: a previously-submitted claim now back in
         // generated/draft may still carry an open ledger thread the revert
         // never withdrew — mount the panel so it can offer that withdraw.
@@ -1434,12 +1659,12 @@ export default function ReviewClaim({
                       nudged={item.id === nudgedItemId}
                       onPatch={patchItem}
                       isSplitting={splitOpenId === item.id}
-                      onSplitOpen={() => setSplitOpenId(item.id)}
-                      onSplitCancel={() => setSplitOpenId(null)}
-                      onSplitConfirm={(opts) => doSplit(item, opts)}
+                      onSplitOpen={setSplitOpenId}
+                      onSplitCancel={closeSplit}
+                      onSplitConfirm={doSplit}
                       canMergeUp={idx > 0}
                       mergeUpBlocked={idx > 0 && group.items[idx - 1].isExcluded}
-                      onMergeUp={() => mergeUp(item.id)}
+                      onMergeUp={mergeUp}
                     />
                   ))}
                 </ul>
@@ -2333,15 +2558,7 @@ function ClaimMinistryPanel({
                   data-testid="claim-ministry"
                 >
                   <option value="">{t("pickMinistry")}</option>
-                  {catalog.groups.map((group) => (
-                    <optgroup key={group.label} label={group.label}>
-                      {group.options.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
+                  <MinistryOptions groups={catalog.groups} />
                   {/* Archived category still on this row: keep it displayable
                       (and re-selectable as itself) instead of blanking the select. */}
                   {catalog.isRetired(claim.claimMinistry) && (
@@ -2403,7 +2620,7 @@ function ClaimMinistryPanel({
   );
 }
 
-function LineItemRow({
+const LineItemRow = memo(function LineItemRow({
   item,
   readOnly,
   singleMode,
@@ -2423,18 +2640,21 @@ function LineItemRow({
   nudged: boolean;
   onPatch: (id: string, patch: Partial<LineItem>) => Promise<void>;
   isSplitting: boolean;
-  onSplitOpen: () => void;
+  onSplitOpen: (id: string) => void;
   onSplitCancel: () => void;
-  onSplitConfirm: (opts: {
-    firstAmountCents: number;
-    mode: "reassign" | "personal";
-    ministry: string;
-    event: string;
-    switchToMultiple: boolean;
-  }) => Promise<void>;
+  onSplitConfirm: (
+    item: LineItem,
+    opts: {
+      firstAmountCents: number;
+      mode: "reassign" | "personal";
+      ministry: string;
+      event: string;
+      switchToMultiple: boolean;
+    }
+  ) => Promise<void>;
   canMergeUp: boolean;
   mergeUpBlocked: boolean;
-  onMergeUp: () => void;
+  onMergeUp: (id: string) => void;
 }) {
   const t = useTranslations("Review");
   const catalog = useMinistryCatalog();
@@ -2549,15 +2769,7 @@ function LineItemRow({
                 data-testid={`ministry-${item.id}`}
               >
                 <option value="">{t("pickMinistry")}</option>
-                {catalog.groups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+                <MinistryOptions groups={catalog.groups} />
                 {/* Archived category still on this row: keep it displayable
                     (and re-selectable as itself) instead of blanking the select. */}
                 {catalog.isRetired(item.ministry) && (
@@ -2649,14 +2861,14 @@ function LineItemRow({
             item={item}
             singleMode={singleMode}
             onCancel={onSplitCancel}
-            onConfirm={onSplitConfirm}
+            onConfirm={(opts) => onSplitConfirm(item, opts)}
           />
         )}
         {!readOnly && !isSplitting && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <button
               className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-600 hover:border-stone-400 hover:bg-stone-50 disabled:opacity-30"
-              onClick={onSplitOpen}
+              onClick={() => onSplitOpen(item.id)}
               disabled={excluded}
               title={t("splitRowTitle")}
               data-testid={`split-${item.id}`}
@@ -2666,7 +2878,7 @@ function LineItemRow({
             {canMergeUp && (
               <button
                 className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-stone-400 hover:bg-stone-100 hover:text-stone-600 disabled:opacity-30"
-                onClick={onMergeUp}
+                onClick={() => onMergeUp(item.id)}
                 disabled={excluded || mergeUpBlocked}
                 title={excluded || mergeUpBlocked ? t("mergeBlockedTitle") : t("mergeTitle")}
                 data-testid={`merge-${item.id}`}
@@ -2731,7 +2943,7 @@ function LineItemRow({
       </div>
     </li>
   );
-}
+});
 
 /**
  * The inline "split off a portion" editor. Lives inside the row (not a modal)
@@ -2954,15 +3166,7 @@ function InlineSplit({
               data-testid="split-ministry"
             >
               <option value="">{t("pickMinistry")}</option>
-              {catalog.groups.map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.options.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              <MinistryOptions groups={catalog.groups} />
               {/* Archived category still on this row: keep it displayable
                   (and re-selectable as itself) instead of blanking the select. */}
               {catalog.isRetired(ministry) && (

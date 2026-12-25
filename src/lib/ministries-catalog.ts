@@ -18,6 +18,15 @@ import {
  *  optional default-approver Position (null for a built-in default entry). */
 export type MinistryRow = MinistryEntry & { id: string | null; defaultPositionId: string | null };
 
+const ENTRY_SELECT = {
+  code: true,
+  name: true,
+  group: true,
+  description: true,
+  active: true,
+  sortOrder: true,
+} as const;
+
 type DbRow = {
   code: string;
   name: string;
@@ -40,7 +49,10 @@ function toEntry(r: DbRow): MinistryEntry {
 
 /** Every catalog row (active + archived), for the treasurer's editor. */
 export async function loadAllMinistryRows(): Promise<MinistryRow[]> {
-  const rows = await prisma.ministry.findMany({ orderBy: { sortOrder: "asc" } });
+  const rows = await prisma.ministry.findMany({
+    orderBy: { sortOrder: "asc" },
+    select: { id: true, defaultPositionId: true, ...ENTRY_SELECT },
+  });
   if (rows.length === 0)
     return DEFAULT_MINISTRY_ENTRIES.map((e) => ({ id: null, defaultPositionId: null, ...e }));
   return rows.map((r) => ({ id: r.id, defaultPositionId: r.defaultPositionId, ...toEntry(r) }));
@@ -55,7 +67,7 @@ export async function loadAllMinistryRows(): Promise<MinistryRow[]> {
 export async function loadActiveMinistryEntries(): Promise<MinistryEntry[]> {
   let rows;
   try {
-    rows = await prisma.ministry.findMany({ orderBy: { sortOrder: "asc" } });
+    rows = await prisma.ministry.findMany({ orderBy: { sortOrder: "asc" }, select: ENTRY_SELECT });
   } catch {
     return DEFAULT_MINISTRY_ENTRIES.filter((e) => e.active);
   }

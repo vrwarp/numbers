@@ -4,6 +4,7 @@ import { currentUserId, signInPath } from "@/auth";
 import { searchCapabilitiesFor } from "@/lib/roles";
 import { embeddingEnabled } from "@/lib/embeddings/settings";
 import SearchClient from "@/components/SearchClient";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,13 @@ export default async function SearchPage() {
   }
   const caps = await searchCapabilitiesFor(userId);
   return (
-    <SearchClient
-      userId={userId}
-      canAll={caps.canAll}
-      canDecided={caps.canDecided}
-      canTeam={caps.canTeam}
-    />
+    <ScopedMessages scope="/search">
+      <SearchClient
+        userId={userId}
+        canAll={caps.canAll}
+        canDecided={caps.canDecided}
+        canTeam={caps.canTeam}
+      />
+    </ScopedMessages>
   );
 }

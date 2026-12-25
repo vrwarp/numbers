@@ -67,5 +67,10 @@ export async function searchCapabilitiesFor(userId: string): Promise<SearchCapab
  *  — the `canAll` capability (respects duty pauses; §6.3). A fully-paused
  *  role-holder reads like a member. */
 export async function hasRoleReadGrant(userId: string): Promise<boolean> {
-  return (await searchCapabilitiesFor(userId)).canAll;
+  // Role-only: team membership never feeds canAll, so skip that lookup.
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, approvalsPaused: true, financePaused: true, adminPaused: true },
+  });
+  return !!u && searchCapabilities(u).canAll;
 }

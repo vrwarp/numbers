@@ -20,10 +20,15 @@ function createClient(): PrismaClient {
   const url = datasourceUrl();
   const client = url ? new PrismaClient({ datasourceUrl: url }) : new PrismaClient();
   // Fire-and-forget: pragma failures (e.g. a non-file datasource) must not
-  // block startup; WAL is a database-file property, busy_timeout per-connection.
+  // block startup; WAL is a database-file property, the rest per-connection.
+  // Pragmas that answer with a row must go through $queryRaw: $executeRaw
+  // rejects on any returned row, which would end the chain at the first one.
   client
-    .$executeRawUnsafe("PRAGMA journal_mode=WAL;")
-    .then(() => client.$executeRawUnsafe("PRAGMA busy_timeout=5000;"))
+    .$queryRawUnsafe("PRAGMA journal_mode=WAL;")
+    .then(() => client.$queryRawUnsafe("PRAGMA busy_timeout=5000;"))
+    // 16 MB page cache for the one shared connection. SQLite's 2 MB default is
+    // smaller than the database, so index walks kept re-reading evicted pages.
+    .then(() => client.$executeRawUnsafe("PRAGMA cache_size=-16000;"))
     .catch(() => {});
   return client;
 }

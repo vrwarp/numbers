@@ -24,6 +24,9 @@ type Item = {
   targetGone: boolean;
 };
 
+// Each prefetched <Link> costs a server request; newest rows are the ones opened.
+const PREFETCH_ROWS = 10;
+
 export default function ActivityCard() {
   const t = useTranslations("Notifications");
   const format = useFormatter();
@@ -81,7 +84,7 @@ export default function ActivityCard() {
   return (
     <section className="card p-5" aria-label={t("activity.title")} data-testid="activity-card">
       <ul className="divide-y divide-stone-100">
-        {items.map((item) => {
+        {items.map((item, index) => {
           const route = item.targetGone ? null : KIND_SPECS[item.kind].route(item.targetId);
           const body = (
             <>
@@ -95,7 +98,11 @@ export default function ActivityCard() {
           return (
             <li key={item.id} className="py-2">
               {route ? (
-                <Link href={route} className="block rounded-lg px-1 py-0.5 hover:bg-stone-50">
+                <Link
+                  href={route}
+                  prefetch={index < PREFETCH_ROWS ? undefined : false}
+                  className="block rounded-lg px-1 py-0.5 hover:bg-stone-50"
+                >
                   {body}
                 </Link>
               ) : (

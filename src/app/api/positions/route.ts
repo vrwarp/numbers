@@ -4,7 +4,7 @@ import { z } from "zod";
 import { handleApi, ApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { requirePositionEditor } from "@/lib/positions-guard";
-import { loadPositionsWithHolders, loadPositionMembers } from "@/lib/positions-catalog";
+import { loadPositionsAndMembers, loadPositionsWithHolders } from "@/lib/positions-catalog";
 
 export const runtime = "nodejs";
 
@@ -14,6 +14,7 @@ export const runtime = "nodejs";
  *
  *   GET   positions (with holders + live eligibility) and the member directory
  *         for the holder picker — editor-gated (treasurer/admin).
+ *         `?members=0` omits the directory.
  *   PUT   replace the catalog — editor-gated, audited. Positions merely dropped
  *         from the payload are archived (active:false), never hard-deleted, so a
  *         Budget Category that still points at one keeps a valid reference. Ids
@@ -51,14 +52,14 @@ const PutSchema = z.object({
   deleteIds: z.array(z.string()).max(200).default([]),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   return handleApi(async () => {
     await requirePositionEditor();
-    const [positions, members] = await Promise.all([
-      loadPositionsWithHolders(),
-      loadPositionMembers(),
-    ]);
-    return NextResponse.json({ positions, members });
+    // The Budget Categories editor only needs the positions themselves.
+    if (new URL(req.url).searchParams.get("members") === "0") {
+      return NextResponse.json({ positions: await loadPositionsWithHolders() });
+    }
+    return NextResponse.json(await loadPositionsAndMembers());
   });
 }
 
@@ -70,31 +71,48 @@ export async function PUT(req: Request) {
     const rows = parsed.data.positions;
     const deleteIds = new Set(parsed.data.deleteIds);
 
+    const existing = await prisma.position.findMany({
+      select: {
+        id: true,
+        name: true,
+        nameZhHans: true,
+        nameZhHant: true,
+        description: true,
+        active: true,
+        sortOrder: true,
+        holders: { orderBy: { order: "asc" }, select: { userId: true, order: true } },
+      },
+    });
+    const existingById = new Map(existing.map((e) => [e.id, e]));
+
     // Every holder must be a real user; de-duplicate holders within a position
     // (the @@unique guards the DB, but a clean payload keeps `order` contiguous).
-    const holderIds = [...new Set(rows.flatMap((r) => r.holders.map((h) => h.userId)))];
+    // Current holders are known users already (the FK cascades), so only newly
+    // assigned ones cost a lookup.
+    const known = new Set(existing.flatMap((e) => e.holders.map((h) => h.userId)));
+    const holderIds = [
+      ...new Set(rows.flatMap((r) => r.holders.map((h) => h.userId)).filter((id) => !known.has(id))),
+    ];
     if (holderIds.length) {
       const found = await prisma.user.findMany({
         where: { id: { in: holderIds } },
         select: { id: true },
       });
-      const known = new Set(found.map((u) => u.id));
+      for (const u of found) known.add(u.id);
       for (const id of holderIds) {
         if (!known.has(id)) {
           throw new ApiError(400, `Unknown holder: ${id}`, "position.unknownHolder", { id });
         }
       }
     }
-
-    const existing = await prisma.position.findMany({ select: { id: true } });
-    const existingIds = new Set(existing.map((e) => e.id));
     const keptIds = new Set(
-      rows.filter((r) => r.id && existingIds.has(r.id)).map((r) => r.id as string)
+      rows.filter((r) => r.id && existingById.has(r.id)).map((r) => r.id as string)
     );
 
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     // Upsert each position and replace its holders (delete + recreate keeps the
-    // ordering authoritative and is trivial at church scale).
+    // ordering authoritative). The editor always sends the whole catalog, so
+    // rows and holder lists that already match are left alone.
     rows.forEach((r, i) => {
       const data = {
         name: r.name,
@@ -106,15 +124,25 @@ export async function PUT(req: Request) {
       };
       const seen = new Set<string>();
       const holders = r.holders.filter((h) => !seen.has(h.userId) && seen.add(h.userId));
-      if (r.id && existingIds.has(r.id)) {
-        const id = r.id;
-        writes.push(prisma.position.update({ where: { id }, data }));
-        writes.push(prisma.positionHolder.deleteMany({ where: { positionId: id } }));
-        holders.forEach((h, hi) =>
-          writes.push(
-            prisma.positionHolder.create({ data: { positionId: id, userId: h.userId, order: hi } })
-          )
-        );
+      const current = r.id ? existingById.get(r.id) : undefined;
+      if (current) {
+        const id = current.id;
+        if ((Object.keys(data) as (keyof typeof data)[]).some((k) => current[k] !== data[k])) {
+          writes.push(prisma.position.update({ where: { id }, data }));
+        }
+        const holdersMatch =
+          current.holders.length === holders.length &&
+          current.holders.every((h, hi) => h.order === hi && h.userId === holders[hi].userId);
+        if (!holdersMatch) {
+          writes.push(prisma.positionHolder.deleteMany({ where: { positionId: id } }));
+          if (holders.length) {
+            writes.push(
+              prisma.positionHolder.createMany({
+                data: holders.map((h, hi) => ({ positionId: id, userId: h.userId, order: hi })),
+              })
+            );
+          }
+        }
       } else {
         writes.push(
           prisma.position.create({
@@ -159,10 +187,6 @@ export async function PUT(req: Request) {
     );
     await prisma.$transaction(writes);
 
-    const [positions, members] = await Promise.all([
-      loadPositionsWithHolders(),
-      loadPositionMembers(),
-    ]);
-    return NextResponse.json({ positions, members });
+    return NextResponse.json(await loadPositionsAndMembers());
   });
 }

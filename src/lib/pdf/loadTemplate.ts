@@ -59,6 +59,20 @@ export async function loadTemplateForRows(
   }
 }
 
-async function bundledBytes(name: string): Promise<Uint8Array> {
-  return new Uint8Array(await fs.readFile(path.join(process.cwd(), "assets", name)));
+// The bundled forms ship inside the image and cannot change under a running
+// process. Callers treat the bytes as read-only (pdf-lib copies what it parses),
+// and the stable identity is what lets ./generate memoize template geometry.
+// A configured TEMPLATE_PDF is an operator's file and is still read per call.
+const bundled = new Map<string, Promise<Uint8Array>>();
+
+function bundledBytes(name: string): Promise<Uint8Array> {
+  let bytes = bundled.get(name);
+  if (!bytes) {
+    bytes = fs
+      .readFile(path.join(process.cwd(), "assets", name))
+      .then((buf) => new Uint8Array(buf));
+    bundled.set(name, bytes);
+    bytes.catch(() => bundled.delete(name));
+  }
+  return bytes;
 }

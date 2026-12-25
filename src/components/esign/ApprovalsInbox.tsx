@@ -8,14 +8,14 @@
  * IS the verified bytes (blob URL), never a server re-render.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useOpenParam } from "@/lib/use-open-param";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useTimeZone, useTranslations } from "next-intl";
 import { formatCents } from "@/lib/money";
 import { DEFAULT_TIME_ZONE, formatDateMMDDYYYY } from "@/lib/timezone";
-import ClaimSummaryRow from "./ClaimSummaryRow";
+import ClaimSummaryRow, { keepUnchangedClaims } from "./ClaimSummaryRow";
 import { LedgerCommittedError, runDecisionCeremony, warmClaimVerification } from "@/lib/esign/client";
 import { CONSENT_TEXT } from "@/lib/esign/consent";
 import { useApiErrorMessage, useThrownErrorMessage } from "@/lib/use-api-error";
@@ -76,6 +76,8 @@ export default function ApprovalsInbox({ endpoint = "/api/approvals" }: { endpoi
   });
   const [error, setError] = useState<string | null>(null);
 
+  const timeZone = useTimeZone() ?? DEFAULT_TIME_ZONE;
+  const loadedAt = useRef(0);
   const load = useCallback(async () => {
     const res = await fetch(endpoint);
     if (!res.ok) {
@@ -83,21 +85,27 @@ export default function ApprovalsInbox({ endpoint = "/api/approvals" }: { endpoi
       return;
     }
     const data = await res.json();
-    setClaims(data.claims ?? []);
+    const next: InboxClaim[] = data.claims ?? [];
+    const prevAt = loadedAt.current;
+    const now = (loadedAt.current = Date.now());
+    setClaims((prev) => keepUnchangedClaims(prev, next, prevAt, now, timeZone));
     setMe(data.me ?? null);
-  }, [endpoint, apiError, tEsign]);
+  }, [endpoint, apiError, tEsign, timeZone]);
   useEffect(() => {
     void load();
   }, [load]);
   // Warm the signing stack (Firebase SDK, restored session, verified roster)
   // while the approver is still reading the list — opening a claim then only
-  // waits on the claim ledger and the packet bytes.
+  // waits on the claim ledger and the packet bytes. Nothing to open means
+  // nothing to warm: an empty inbox skips the SDK and the roster download.
+  const hasPending = list.some((c) => c.status === "submitted");
   useEffect(() => {
-    void warmClaimVerification();
-  }, []);
+    if (hasPending) void warmClaimVerification();
+  }, [hasPending]);
   // A submitted claim should appear without a manual reload — but never
   // refresh under an open decision ceremony.
   useAutoRefresh(load, { paused: openId !== null });
+  const toggleOpen = useCallback((id: string) => setOpenId((prev) => (prev === id ? null : id)), []);
 
   const pending = list.filter((c) => c.status === "submitted");
   const history = list.filter((c) => c.status !== "submitted");
@@ -185,7 +193,7 @@ export default function ApprovalsInbox({ endpoint = "/api/approvals" }: { endpoi
               claim={c}
               canApprove={me?.canApprove ?? true}
               open={openId === c.id}
-              onToggle={() => setOpenId(openId === c.id ? null : c.id)}
+              onToggle={toggleOpen}
               onChanged={load}
             />
           ))}
@@ -198,36 +206,39 @@ export default function ApprovalsInbox({ endpoint = "/api/approvals" }: { endpoi
             {t("decided")}
           </h2>
           <ul className="space-y-3">
-            {history.map((c) => {
-              // Approved/paid claims have a certificate (signature cover page +
-              // full signed packet + offline verification bundle); a rejected
-              // claim has none, so its row falls back to the signed submission
-              // packet. Both are served inline, so the row opens the PDF in its
-              // own tab and leaves the inbox put.
-              const hasCertificate = c.status === "approved" || c.status === "paid";
-              return (
-                <li key={c.id} className="card card-lift" data-testid={`decided-${c.id}`} data-open-id={c.id}>
-                  <PdfLink
-                    className="pressable block rounded-xl p-4"
-                    href={
-                      hasCertificate
-                        ? `/api/reimbursements/${c.id}/certificate`
-                        : `/api/reimbursements/${c.id}/packet`
-                    }
-                    filename={`cfcc-${hasCertificate ? "certificate" : "reimbursement"}-${c.id}.pdf`}
-                    testId={`decided-open-${c.id}`}
-                  >
-                    <ClaimSummaryRow claim={c} trailing={<StatusChip status={c.status} />} />
-                  </PdfLink>
-                </li>
-              );
-            })}
+            {history.map((c) => (
+              <DecidedRow key={c.id} claim={c} />
+            ))}
           </ul>
         </div>
       )}
     </div>
   );
 }
+
+const DecidedRow = memo(function DecidedRow({ claim: c }: { claim: InboxClaim }) {
+  // Approved/paid claims have a certificate (signature cover page + full
+  // signed packet + offline verification bundle); a rejected claim has none,
+  // so its row falls back to the signed submission packet. Both are served
+  // inline, so the row opens the PDF in its own tab and leaves the inbox put.
+  const hasCertificate = c.status === "approved" || c.status === "paid";
+  return (
+    <li className="card card-lift" data-testid={`decided-${c.id}`} data-open-id={c.id}>
+      <PdfLink
+        className="pressable block rounded-xl p-4"
+        href={
+          hasCertificate
+            ? `/api/reimbursements/${c.id}/certificate`
+            : `/api/reimbursements/${c.id}/packet`
+        }
+        filename={`cfcc-${hasCertificate ? "certificate" : "reimbursement"}-${c.id}.pdf`}
+        testId={`decided-open-${c.id}`}
+      >
+        <ClaimSummaryRow claim={c} trailing={<StatusChip status={c.status} />} />
+      </PdfLink>
+    </li>
+  );
+});
 
 export function StatusChip({ status }: { status: string }) {
   const tStatus = useTranslations("Common.status");
@@ -247,7 +258,7 @@ export function StatusChip({ status }: { status: string }) {
   );
 }
 
-function ClaimRow({
+const ClaimRow = memo(function ClaimRow({
   claim,
   canApprove,
   open,
@@ -257,12 +268,12 @@ function ClaimRow({
   claim: InboxClaim;
   canApprove: boolean;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (id: string) => void;
   onChanged: () => Promise<void>;
 }) {
   return (
     <li className="card card-lift" data-testid={`approval-${claim.id}`} data-open-id={claim.id}>
-      <button className="pressable block w-full p-4 text-left" onClick={onToggle}>
+      <button className="pressable block w-full p-4 text-left" onClick={() => onToggle(claim.id)}>
         <ClaimSummaryRow
           claim={claim}
           trailing={<span className="text-stone-400">{open ? "▾" : "▸"}</span>}
@@ -271,7 +282,13 @@ function ClaimRow({
       {open && <DecisionCeremony claim={claim} canApprove={canApprove} onChanged={onChanged} />}
     </li>
   );
-}
+});
+
+// The ceremony re-renders on every keystroke and on every pointer move while
+// the stamp is dragged; none of that touches the verified chain or the document.
+const StaticThreadSignatures = memo(ThreadSignatures);
+const StaticAuditDetails = memo(AuditDetails);
+const MemoDocumentSignField = memo(DocumentSignField);
 
 function DecisionCeremony({
   claim,
@@ -339,10 +356,14 @@ function DecisionCeremony({
 
   // Printed name + date the approver's signature fills alongside the ink — the
   // same values the certificate route bakes onto the delivery copy.
-  const signStamps: TextStamp[] = [
-    nameField && { key: "name", text: typedName, field: nameField },
-    dateField && { key: "date", text: today, field: dateField },
-  ].filter(Boolean) as TextStamp[];
+  const signStamps = useMemo(
+    () =>
+      [
+        nameField && { key: "name", text: typedName, field: nameField },
+        dateField && { key: "date", text: today, field: dateField },
+      ].filter(Boolean) as TextStamp[],
+    [nameField, dateField, typedName, today]
+  );
 
   const signatureImage = state?.env.me.signatureImage ?? null;
 
@@ -408,7 +429,7 @@ function DecisionCeremony({
                   : tEsign("failClosed")}
             </p>
           )}
-          <ThreadSignatures state={state} />
+          <StaticThreadSignatures state={state} />
         </>
       )}
       {/* From here down the ceremony renders OPTIMISTICALLY from mirror data
@@ -461,7 +482,7 @@ function DecisionCeremony({
               raster) — placing the approval signature where it goes, with the
               printed name + date the certificate stamps alongside it. */}
           {state && verified && state.chain.packetBytes && signatureImage && anchor ? (
-            <DocumentSignField
+            <MemoDocumentSignField
               bytes={state.chain.packetBytes}
               signatureImage={signatureImage}
               anchor={anchor}
@@ -489,7 +510,7 @@ function DecisionCeremony({
               {tEsign("verifyingChain")}
             </div>
           ) : null}
-          {state && <AuditDetails state={state} />}
+          {state && <StaticAuditDetails state={state} />}
           <label className="block text-sm font-medium">
             {t("commentLabel")}
             <input className="input mt-1" value={comment} onChange={(e) => setComment(e.target.value)} data-testid="decision-comment" />

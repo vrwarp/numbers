@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { readStoredFile, saveReceiptFile } from "@/lib/storage";
 import { ImageTransformError, transformReceiptImage } from "@/lib/image";
+import { deleteReceiptThumbnail } from "@/lib/receipt-thumb";
 import { createHash } from "crypto";
 import { enqueueReceiptEmbedding } from "@/lib/embeddings/queue";
 import { enqueueReceiptAnnotation } from "@/lib/extraction/queue";
@@ -107,6 +108,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (reimbursementId) {
       const claim = await prisma.reimbursement.findFirst({
         where: { id: reimbursementId, userId, receipts: { some: { receiptId: id } } },
+        select: { id: true },
       });
       if (!claim) throw new ApiError(404, "Claim not found", "claimNotFound");
       claimIdForAudit = claim.id;
@@ -157,6 +159,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       },
       select: { id: true, sizeBytes: true },
     });
+    await deleteReceiptThumbnail(receipt.filePath, receipt.fileSha256);
     enqueueReceiptEmbedding(id, userId);
     if (invalidateAnnotation) enqueueReceiptAnnotation(id, userId);
 

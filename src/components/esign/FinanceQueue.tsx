@@ -7,7 +7,7 @@
  * certificate links.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOpenParam } from "@/lib/use-open-param";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useTimeZone, useTranslations } from "next-intl";
@@ -16,11 +16,15 @@ import { useApiErrorMessage, useThrownErrorMessage } from "@/lib/use-api-error";
 import { AuditDetails, ChainAlert, PacketLink, ThreadSignatures, chainLooksGood, useClaimChain } from "./chain";
 import { SigningConnectCard } from "./SigningConnect";
 import { type InboxClaim } from "./ApprovalsInbox";
-import ClaimSummaryRow from "./ClaimSummaryRow";
+import ClaimSummaryRow, { keepUnchangedClaims } from "./ClaimSummaryRow";
 import PdfLink from "@/components/PdfLink";
 import { deliverPdf, downloadBlob, isIosStandalonePwa, pdfFile, sharePdf } from "@/lib/pdf-delivery";
 import { relativeDay } from "@/lib/date-label";
 import { DEFAULT_TIME_ZONE } from "@/lib/timezone";
+
+// Shared elements, so an untouched row's props stay identical between renders.
+const CHEVRON_OPEN = <span className="text-stone-400">▾</span>;
+const CHEVRON_CLOSED = <span className="text-stone-400">▸</span>;
 
 export default function FinanceQueue() {
   const t = useTranslations("Finance");
@@ -81,6 +85,7 @@ export default function FinanceQueue() {
   });
   const [error, setError] = useState<string | null>(null);
 
+  const loadedAt = useRef(0);
   const load = useCallback(async () => {
     const res = await fetch("/api/finance");
     if (!res.ok) {
@@ -88,23 +93,27 @@ export default function FinanceQueue() {
       return;
     }
     const next: InboxClaim[] = (await res.json()).claims ?? [];
-    setClaims(next);
+    const prevAt = loadedAt.current;
+    const now = (loadedAt.current = Date.now());
+    setClaims((prev) => keepUnchangedClaims(prev, next, prevAt, now, timeZone));
     // Drop any selection whose row no longer exists after a reload.
     setSelected((prev) => {
       const paidIds = new Set(next.filter((c) => c.status === "paid").map((c) => c.id));
       const kept = new Set([...prev].filter((id) => paidIds.has(id)));
       return kept.size === prev.size ? prev : kept;
     });
-  }, [apiError, tEsign]);
+  }, [apiError, tEsign, timeZone]);
   useEffect(() => {
     void load();
   }, [load]);
   // Warm the signing stack (Firebase SDK, restored session, verified roster)
   // while the treasurer is still reading the queue — opening a claim then
-  // only waits on the claim ledger and the packet bytes.
+  // only waits on the claim ledger and the packet bytes. Nothing awaiting
+  // payment means nothing to warm (a visit to print paid packets skips it).
+  const hasQueue = list.some((c) => c.status === "approved");
   useEffect(() => {
-    void warmClaimVerification();
-  }, []);
+    if (hasQueue) void warmClaimVerification();
+  }, [hasQueue]);
   // Newly approved claims should appear without a manual reload — but never
   // refresh under an open paid ceremony or while a print is being built.
   useAutoRefresh(load, { paused: openId !== null || printing });
@@ -115,17 +124,24 @@ export default function FinanceQueue() {
   // sitting" — older rows went to the printer in a previous session. So the
   // bulk-select affordance grabs today's payments (app-time-zone calendar day,
   // the same frame as the row's "Paid Today" label), not the whole history.
-  const paidToday = paid.filter(
-    (c) => c.paidAt && relativeDay(new Date(c.paidAt), new Date(), timeZone) === "today"
-  );
+  const paidToday = useMemo(() => {
+    const now = new Date();
+    return (claims ?? []).filter(
+      (c) =>
+        c.status === "paid" && c.paidAt && relativeDay(new Date(c.paidAt), now, timeZone) === "today"
+    );
+  }, [claims, timeZone]);
 
-  const toggle = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggle = useCallback(
+    (id: string) =>
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    []
+  );
 
   async function printSelected() {
     const ids = paid.filter((c) => selected.has(c.id)).map((c) => c.id);
@@ -203,7 +219,7 @@ export default function FinanceQueue() {
               >
                 <ClaimSummaryRow
                   claim={c}
-                  trailing={<span className="text-stone-400">{openId === c.id ? "▾" : "▸"}</span>}
+                  trailing={openId === c.id ? CHEVRON_OPEN : CHEVRON_CLOSED}
                 />
               </button>
               {openId === c.id && <PaidCeremony claim={c} onChanged={load} />}
@@ -233,55 +249,9 @@ export default function FinanceQueue() {
             )}
           </div>
           <ul className="space-y-3">
-            {paid.map((c) => {
-              const isSel = selected.has(c.id);
-              return (
-                <li
-                  key={c.id}
-                  className="card card-lift flex items-center gap-3 p-4"
-                  data-testid={`paid-${c.id}`}
-                  data-open-id={c.id}
-                >
-                  {/* The primary action is batch-print selection: the whole row
-                      toggles the checkbox (the main use case is selecting a few
-                      and printing them together). "Paid" is the only state these
-                      rows can be in, so there's no status chip — a View button
-                      opens the certificate instead. */}
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={isSel}
-                    aria-label={t("selectPacket", { name: c.ownerName })}
-                    onClick={() => toggle(c.id)}
-                    data-testid={`paid-select-${c.id}`}
-                    className="pressable flex min-w-0 flex-1 items-center gap-3"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 text-xs font-bold transition ${
-                        isSel
-                          ? "border-indigo-600 bg-indigo-600 text-white"
-                          : "border-stone-300 text-transparent"
-                      }`}
-                    >
-                      ✓
-                    </span>
-                    <ClaimSummaryRow claim={c} />
-                  </button>
-                  {/* Opens the approval certificate — the signature cover page,
-                      the full signed packet, and the offline verification bundle.
-                      Served inline, so a new tab keeps the finance page put. */}
-                  <PdfLink
-                    className="btn-secondary shrink-0"
-                    href={`/api/reimbursements/${c.id}/certificate`}
-                    filename={`cfcc-certificate-${c.id}.pdf`}
-                    testId={`paid-open-${c.id}`}
-                  >
-                    {t("viewCertificate")}
-                  </PdfLink>
-                </li>
-              );
-            })}
+            {paid.map((c) => (
+              <PaidRow key={c.id} claim={c} selected={selected.has(c.id)} onToggle={toggle} />
+            ))}
           </ul>
         </div>
       )}
@@ -356,6 +326,60 @@ export default function FinanceQueue() {
     </div>
   );
 }
+
+const PaidRow = memo(function PaidRow({
+  claim: c,
+  selected,
+  onToggle,
+}: {
+  claim: InboxClaim;
+  selected: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const t = useTranslations("Finance");
+  return (
+    <li className="card card-lift flex items-center gap-3 p-4" data-testid={`paid-${c.id}`} data-open-id={c.id}>
+      {/* The primary action is batch-print selection: the whole row toggles the
+          checkbox (the main use case is selecting a few and printing them
+          together). "Paid" is the only state these rows can be in, so there's
+          no status chip — a View button opens the certificate instead. */}
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        aria-label={t("selectPacket", { name: c.ownerName })}
+        onClick={() => onToggle(c.id)}
+        data-testid={`paid-select-${c.id}`}
+        className="pressable flex min-w-0 flex-1 items-center gap-3"
+      >
+        <span
+          aria-hidden="true"
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 text-xs font-bold transition ${
+            selected ? "border-indigo-600 bg-indigo-600 text-white" : "border-stone-300 text-transparent"
+          }`}
+        >
+          ✓
+        </span>
+        <ClaimSummaryRow claim={c} />
+      </button>
+      {/* Opens the approval certificate — the signature cover page, the full
+          signed packet, and the offline verification bundle. Served inline, so
+          a new tab keeps the finance page put. */}
+      <PdfLink
+        className="btn-secondary shrink-0"
+        href={`/api/reimbursements/${c.id}/certificate`}
+        filename={`cfcc-certificate-${c.id}.pdf`}
+        testId={`paid-open-${c.id}`}
+      >
+        {t("viewCertificate")}
+      </PdfLink>
+    </li>
+  );
+});
+
+// The ceremony re-renders per keystroke; the verified chain never changes with it.
+const StaticThreadSignatures = memo(ThreadSignatures);
+const StaticAuditDetails = memo(AuditDetails);
 
 function PaidCeremony({ claim, onChanged }: { claim: InboxClaim; onChanged: () => Promise<void> }) {
   const t = useTranslations("Finance");
@@ -439,8 +463,8 @@ function PaidCeremony({ claim, onChanged }: { claim: InboxClaim; onChanged: () =
                 : tEsign("failClosed")}
             </p>
           )}
-          <ThreadSignatures state={state} />
-          <AuditDetails state={state} />
+          <StaticThreadSignatures state={state} />
+          <StaticAuditDetails state={state} />
           {/* The approved copy carries the approver's ink/name/date and its
               hash is bound inside the signed APPROVE — the treasurer reviews
               the countersigned form, with the untouched original one click

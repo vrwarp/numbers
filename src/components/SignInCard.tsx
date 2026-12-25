@@ -74,8 +74,10 @@ export default function SignInCard({
 
   async function loadFirebase(): Promise<LoadedFirebase> {
     if (loaded.current) return loaded.current;
-    const { initializeApp, getApps } = await import("firebase/app");
-    const fb = await import("firebase/auth");
+    const [{ initializeApp, getApps }, fb] = await Promise.all([
+      import("firebase/app"),
+      import("firebase/auth"),
+    ]);
     const app = getApps()[0] ?? initializeApp(firebaseConfig!);
     const auth = fb.getAuth(app);
     loaded.current = { auth, fb };

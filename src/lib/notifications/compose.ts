@@ -29,14 +29,22 @@ const CATALOGS: Record<Locale, AbstractIntlMessages> = {
 
 export type ComposedPush = { title: string; body: string };
 
-function translator(locale: Locale) {
-  const messages = CATALOGS[locale] ?? CATALOGS.en;
-  // Dynamic keys against loosely-typed catalogs (the use-api-error pattern) —
-  // key existence is enforced by the §9.1 composition test, not the compiler.
-  return createTranslator({ locale, messages, namespace: "Notifications.push" }) as unknown as (
-    key: string,
-    values?: Record<string, string | number>
-  ) => string;
+type PushTranslator = (key: string, values?: Record<string, string | number>) => string;
+
+// One per locale for the process: the catalogs are build-time constants, and a
+// translator keeps its compiled ICU messages only as long as it lives.
+const translators = new Map<Locale, PushTranslator>();
+
+function translator(locale: Locale): PushTranslator {
+  let t = translators.get(locale);
+  if (!t) {
+    const messages = CATALOGS[locale] ?? CATALOGS.en;
+    // Dynamic keys against loosely-typed catalogs (the use-api-error pattern) —
+    // key existence is enforced by the §9.1 composition test, not the compiler.
+    t = createTranslator({ locale, messages, namespace: "Notifications.push" }) as unknown as PushTranslator;
+    translators.set(locale, t);
+  }
+  return t;
 }
 
 /** Compose the localized push text for one kind. `count` only affects

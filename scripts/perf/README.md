@@ -35,7 +35,7 @@ holding :3200 silently serves pre-rebuild chunks — the symptom is a
 | `npm run perf:scroll` | scroll jank alone, at two velocities: a realistic `fling` and the `stress` fling-to-bottom |
 | `npm run perf:network` | how many receipt-image requests the wall actually issues at first paint vs after a full scroll |
 | `npm run perf:explain` | `EXPLAIN QUERY PLAN` + timing for the hot queries against the seeded db — flags full-table scans |
-| `npm run perf:indexes` | builds a **decade-scale** db (50k receipts / 5k claims / 150k logs / 60k audit rows) and times the hot queries with and without candidate indexes, printing a KEEP / no-gain verdict per index |
+| `npm run perf:indexes` | builds a **decade-scale** db (50k receipts / 5k claims / 150k logs / 60k audit rows) and times the hot queries without the shipped hot-path indexes, with them, and with further candidates, printing a KEEP / no-gain verdict per query |
 | `npm run perf:shot` | screenshots the wall at phone + desktop widths, plain / selected / filtered, into `screenshots/perf/` — a layout change should be looked at, not only asserted |
 
 The client scripts need Chromium; in a sandbox pass the pre-installed one:
@@ -59,7 +59,23 @@ receipts 10 ms, row PATCH 10 ms, **PDF generation 313 / 426 ms**, revert 16 ms.
 paint (lazy loading working), LCP ~1.2 s, CLS ~0.0002. Realistic fling: **7%
 dropped frames, p95 frame 50 ms**; warm (images cached) **0.9%, p95 33 ms**.
 
-`index-scale` verdict, at decade scale: of ~13 candidate indexes only
-`AuditEvent(action)` earns one (12.4 ms → 0.28 ms, 44×); every other hot query
-is already ≤3 ms and gains ≤1.4×. Re-run it before adding an index — indexes
-cost write throughput, and this says which ones pay for themselves.
+`index-scale` verdict, at decade scale. It times the queries with the shipped
+hot-path indexes dropped, with the current schema, and with the remaining
+candidates added:
+
+- **Shipped, and earning it:** `LineItem(receiptId)` (amount search 600+ ms →
+  2 ms — without it SQLite scans every line item once per receipt),
+  `ExtractionLog(createdAt, status, kind)` (admin overview/logs 50–60 ms → ≤1 ms;
+  log rows carry whole prompts, so a table scan reads all of them),
+  `ExtractionLog(reimbursementId, createdAt)`, `EmbeddingJob` / `ExtractionJob`
+  `(status, priority, createdAt)` (next job without sorting the backlog),
+  `ReimbursementReceipt(receiptId)`, `AuditEvent(action, createdAt)`,
+  `AuditEvent(createdAt)`.
+- **Still not worth it:** `Reimbursement(status)` saves ~2 ms on the finance
+  count but, without planner statistics, SQLite then drives the revert route's
+  "held by another frozen claim" join from it (8.7 ms → 21.6 ms).
+
+Production never runs `ANALYZE`, so the script does not either — with statistics
+the planner makes different choices than your users get. Re-run it before adding
+an index — indexes cost write throughput, and this says which ones pay for
+themselves.

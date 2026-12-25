@@ -1,7 +1,8 @@
 "use client";
 
+import { useCallback } from "react";
 import { useFormatter, useTimeZone, useTranslations } from "next-intl";
-import { relativeDateLabel, relativeDayKey } from "./date-label";
+import { relativeDay, relativeDayKey } from "./date-label";
 import { DEFAULT_TIME_ZONE } from "./timezone";
 
 // The date-format options callers pass through — a subset assignable to both
@@ -42,23 +43,19 @@ export function useDateLabel() {
   const format = useFormatter();
   const t = useTranslations("Common.date");
   const timeZone = useTimeZone() ?? DEFAULT_TIME_ZONE;
-  return (date: Date | string | number, opts: DateTimeOptions = DEFAULT_OPTS) => {
-    if (typeof date === "string" && DATE_ONLY.test(date)) {
-      const utcMidnight = new Date(`${date}T00:00:00Z`);
-      if (Number.isNaN(utcMidnight.getTime())) return "";
-      const rel = relativeDayKey(date, new Date(), timeZone);
-      if (rel === "today") return t("today");
-      if (rel === "yesterday") return t("yesterday");
-      return format.dateTime(utcMidnight, { ...opts, timeZone: "UTC" });
-    }
-    const d = date instanceof Date ? date : new Date(date);
-    if (Number.isNaN(d.getTime())) return "";
-    return relativeDateLabel(
-      d,
-      new Date(),
-      timeZone,
-      { today: t("today"), yesterday: t("yesterday") },
-      (x) => format.dateTime(x, opts)
-    );
-  };
+  return useCallback(
+    (date: Date | string | number, opts: DateTimeOptions = DEFAULT_OPTS) => {
+      if (typeof date === "string" && DATE_ONLY.test(date)) {
+        const utcMidnight = new Date(`${date}T00:00:00Z`);
+        if (Number.isNaN(utcMidnight.getTime())) return "";
+        const rel = relativeDayKey(date, new Date(), timeZone);
+        return rel ? t(rel) : format.dateTime(utcMidnight, { ...opts, timeZone: "UTC" });
+      }
+      const d = date instanceof Date ? date : new Date(date);
+      if (Number.isNaN(d.getTime())) return "";
+      const rel = relativeDay(d, new Date(), timeZone);
+      return rel ? t(rel) : format.dateTime(d, opts);
+    },
+    [format, t, timeZone]
+  );
 }

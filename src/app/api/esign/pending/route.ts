@@ -10,12 +10,16 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     const userId = await requireUserId();
-    await requireEsignAccess(userId);
-    const me = await prisma.signerIdentity.findUnique({ where: { userId } });
-    if (!me) throw new ApiError(404, "Not enrolled", "esign.notEnrolled");
+    const me = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, esignAllowed: true, signerIdentity: { select: { id: true } } },
+    });
+    await requireEsignAccess(userId, me);
+    if (!me?.signerIdentity) throw new ApiError(404, "Not enrolled", "esign.notEnrolled");
     const rows = await prisma.signerIdentity.findMany({
       where: { status: "pending", publicKey: { not: "" } },
-      include: { user: { select: { email: true, fullName: true } } },
+      // Not the whole row: signatureImage alone is up to 150 KB per member.
+      select: { userId: true, publicKey: true, user: { select: { email: true, fullName: true } } },
       orderBy: { createdAt: "asc" },
     });
     return NextResponse.json({

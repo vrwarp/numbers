@@ -28,9 +28,19 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     const userId = await requireUserId();
-    const user = await currentUser();
     const registry = await getRegistry();
-    const identity = await prisma.signerIdentity.findUnique({ where: { userId } });
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        fullName: true,
+        role: true,
+        adminPaused: true,
+        esignAllowed: true,
+        signerIdentity: { select: { status: true, publicKey: true, signatureImage: true } },
+      },
+    });
+    const identity = user?.signerIdentity ?? null;
     const me = {
       userId,
       email: user!.email,

@@ -2,14 +2,12 @@ import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api";
 import { isAppAdmin } from "@/lib/config";
 import {
-  listAdminFeedback,
   getAdminFeedback,
   setFeedbackStatus,
   feedbackScreenshotPath,
   FEEDBACK_STATUSES,
-  type AdminFeedbackRow,
 } from "@/lib/feedback/server";
-import { readFeedbackScreenshot } from "@/lib/feedback/storage";
+import { loadFeedbackScreenshot } from "@/lib/feedback/storage";
 import { shortRef } from "@/lib/feedback/types";
 
 export interface McpScreenshot {
@@ -44,8 +42,20 @@ async function requireFeedbackAdmin(userId: string): Promise<void> {
   }
 }
 
+type SummarySource = {
+  id: string;
+  category: string;
+  situation: string;
+  status: string;
+  message: string;
+  route: string;
+  reporter: string;
+  hasScreenshot: boolean;
+  createdAt: string;
+};
+
 /** Triage summary — everything the queue needs, no diagnostics bundle. */
-function summary(r: AdminFeedbackRow) {
+function summary(r: SummarySource) {
   return {
     id: r.id,
     ref: shortRef(r.id),
@@ -60,6 +70,9 @@ function summary(r: AdminFeedbackRow) {
   };
 }
 
+/** `total` counts at most this many of the newest reports. */
+const TOTAL_CAP = 100;
+
 function clampLimit(limit: number | undefined): number {
   if (!limit || !Number.isFinite(limit)) return 25;
   return Math.max(1, Math.min(100, Math.floor(limit)));
@@ -70,9 +83,39 @@ export async function mcpListFeedback(
   opts: { status?: string; limit?: number } = {}
 ) {
   await requireFeedbackAdmin(userId);
-  const rows = await listAdminFeedback(opts.status);
+  const where =
+    opts.status && (FEEDBACK_STATUSES as readonly string[]).includes(opts.status)
+      ? { status: opts.status }
+      : {};
   const limit = clampLimit(opts.limit);
-  return { reports: rows.slice(0, limit).map(summary), total: rows.length };
+  // Deliberately without diagnosticsJson: up to 24 KB a row the list never shows.
+  const rows = await prisma.feedbackReport.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: {
+      id: true,
+      category: true,
+      situation: true,
+      status: true,
+      message: true,
+      route: true,
+      screenshotPath: true,
+      createdAt: true,
+      user: { select: { email: true, fullName: true } },
+    },
+  });
+  const total =
+    rows.length < limit ? rows.length : Math.min(TOTAL_CAP, await prisma.feedbackReport.count({ where }));
+  const reports = rows.map((r) =>
+    summary({
+      ...r,
+      reporter: r.user.fullName || r.user.email,
+      hasScreenshot: !!r.screenshotPath,
+      createdAt: r.createdAt.toISOString(),
+    })
+  );
+  return { reports, total };
 }
 
 export async function mcpGetFeedback(
@@ -96,7 +139,7 @@ export async function mcpGetFeedback(
   let screenshot: McpScreenshot | null = null;
   if (r.hasScreenshot) {
     const rel = await feedbackScreenshotPath(id);
-    const file = rel ? readFeedbackScreenshot(rel) : null;
+    const file = rel ? await loadFeedbackScreenshot(rel) : null;
     if (file) screenshot = { mimeType: file.contentType, base64: file.bytes.toString("base64") };
   }
   return { report, screenshot };

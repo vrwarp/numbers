@@ -19,6 +19,14 @@
  * measured row and is always present, so overflow reserves no width for it.
  */
 
+/**
+ * Window event NavBar dispatches with every fresh /api/esign/badges payload, so
+ * page-level surfaces can react to it instead of polling the same endpoint. It
+ * lives in this small dependency-free module so a page listening for it doesn't
+ * pull the nav component into its own chunk.
+ */
+export const NAV_BADGES_EVENT = "numbers:nav-badges";
+
 export interface NavMeasure {
   href: string;
   /** Rendered width with icon + label. */

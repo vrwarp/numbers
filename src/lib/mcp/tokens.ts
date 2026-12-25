@@ -19,6 +19,9 @@ import { normalizeScopes, type McpScope } from "@/lib/mcp/scopes";
 const TOKEN_PREFIX = "nmbr_pat_";
 /** Random bytes in the secret body (base64url ≈ 43 chars for 32 bytes). */
 const SECRET_BYTES = 32;
+/** The last-used touch is shown to its owner as a date; one write a minute per
+ *  token keeps it honest without a DB write on every tool call. */
+const LAST_USED_REFRESH_MS = 60_000;
 
 export interface McpTokenRecord {
   id: string;
@@ -140,9 +143,11 @@ export async function verifyMcpTokenSecret(secret: string, now = new Date()): Pr
   if (row.revokedAt) return null;
   if (row.expiresAt && row.expiresAt.getTime() <= now.getTime()) return null;
 
-  prisma.mcpToken
-    .update({ where: { id: row.id }, data: { lastUsedAt: now } })
-    .catch(() => {});
+  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= LAST_USED_REFRESH_MS) {
+    prisma.mcpToken
+      .update({ where: { id: row.id }, data: { lastUsedAt: now }, select: { id: true } })
+      .catch(() => {});
+  }
 
   return { tokenId: row.id, userId: row.userId, scopes: parseScopes(row.scopesJson) };
 }

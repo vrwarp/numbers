@@ -181,21 +181,26 @@ export async function enablePushOnThisDevice(config: PushClientConfig): Promise<
 }
 
 /** §8.6: sign-out and opt-out both sever THIS installation. Best-effort —
- *  the server row is authoritative; FCM deleteToken may fail offline. */
-export async function disablePushOnThisDevice(config: PushClientConfig): Promise<void> {
+ *  the server row is authoritative; FCM deleteToken may fail offline. Resolves
+ *  to the device list the delete returned, or null when there was none. */
+export async function disablePushOnThisDevice(
+  config: PushClientConfig
+): Promise<TokenResponse["devices"] | null> {
   let token: string | null = null;
   if (config.mock) {
     token = localStorage.getItem(MOCK_TOKEN_KEY);
   } else if (detectCapability() === "ok" && Notification.permission === "granted") {
     token = await currentFcmToken(config).catch(() => null);
   }
-  if (!token) return;
+  if (!token) return null;
   localStorage.removeItem(LOCAL_TOKEN_KEY);
-  await fetch("/api/notifications/token", {
+  const devices = await fetch("/api/notifications/token", {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token }),
-  }).catch(() => {});
+  })
+    .then(async (r) => (r.ok ? ((await r.json()) as Partial<TokenResponse>).devices ?? null : null))
+    .catch(() => null);
   if (!config.mock) {
     try {
       const [{ getApp }, { getMessaging, deleteToken }] = await Promise.all([
@@ -208,6 +213,7 @@ export async function disablePushOnThisDevice(config: PushClientConfig): Promise
       // stops delivery; the orphaned subscription reaps on next send error.
     }
   }
+  return devices;
 }
 
 /** The current installation's token WITHOUT prompting (permission already
@@ -222,9 +228,19 @@ export async function currentFcmToken(config: PushClientConfig): Promise<string 
   }
 }
 
+let pinging: Promise<TokenResponse | null> | null = null;
+
 /** §7.7 upsert-as-ping (app load + visibilitychange/focus): refreshes
- *  lastSeenAt + locale; the response feeds the §8.7 reconnect chip. */
-export async function pingToken(config: PushClientConfig): Promise<TokenResponse | null> {
+ *  lastSeenAt + locale; the response feeds the §8.7 reconnect chip. The app-wide
+ *  runtime and the Profile card both ping on mount — concurrent calls share one. */
+export function pingToken(config: PushClientConfig): Promise<TokenResponse | null> {
+  pinging ??= sendPing(config).finally(() => {
+    pinging = null;
+  });
+  return pinging;
+}
+
+async function sendPing(config: PushClientConfig): Promise<TokenResponse | null> {
   const token = await currentFcmToken(config);
   if (!token) return null;
   return postToken(token, false);

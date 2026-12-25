@@ -35,15 +35,18 @@ export async function POST(req: Request) {
       throw new ApiError(400, "Bad signature image");
     }
 
-    const existing = await prisma.signerIdentity.findUnique({ where: { userId } });
+    const select = { status: true, publicKey: true } as const;
+    const existing = await prisma.signerIdentity.findUnique({ where: { userId }, select });
+    let identity = existing;
     if (!existing) {
-      await prisma.$transaction([
+      [identity] = await prisma.$transaction([
         prisma.signerIdentity.create({
           data: {
             userId,
             publicKey: body.publicKey ?? "",
             signatureImage: body.signatureImage ?? "",
           },
+          select,
         }),
         // First-use UETA consent acknowledgment (§4.2) — the load-bearing
         // consent evidence is the consentSha256 inside each signed payload.
@@ -57,7 +60,7 @@ export async function POST(req: Request) {
       ]);
     } else if (body.publicKey && body.publicKey !== existing.publicKey) {
       // A new key (fresh enrollment after key loss) restarts attestation.
-      await prisma.signerIdentity.update({
+      identity = await prisma.signerIdentity.update({
         where: { userId },
         data: {
           publicKey: body.publicKey,
@@ -65,17 +68,18 @@ export async function POST(req: Request) {
           attestedAt: null,
           ...(body.signatureImage !== undefined ? { signatureImage: body.signatureImage } : {}),
         },
+        select,
       });
     } else if (body.signatureImage !== undefined) {
       // Redrawing the ink alone never touches attestation — the key is the
       // identity; the drawing is presentation stamped on paper.
-      await prisma.signerIdentity.update({
+      identity = await prisma.signerIdentity.update({
         where: { userId },
         data: { signatureImage: body.signatureImage },
+        select,
       });
     }
 
-    const identity = await prisma.signerIdentity.findUnique({ where: { userId } });
     return NextResponse.json({
       identityStatus: identity!.status,
       publicKey: identity!.publicKey || null,

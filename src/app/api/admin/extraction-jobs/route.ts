@@ -21,34 +21,48 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     await requireAdmin();
-    const [byStatus, oldest, backfillPending, totalReceipts, annotated, failedJobs] =
-      await Promise.all([
-        prisma.extractionJob.groupBy({ by: ["status"], _count: true }),
-        prisma.extractionJob.findFirst({
-          where: { status: "queued" },
-          orderBy: { createdAt: "asc" },
-          select: { createdAt: true },
-        }),
-        prisma.extractionJob.count({
-          where: { priority: 1, status: { in: ["queued", "running"] } },
-        }),
-        prisma.receipt.count(),
-        prisma.receipt.count({ where: { annotatedAt: { not: null } } }),
-        prisma.extractionJob.findMany({
-          where: { status: "failed" },
-          orderBy: { updatedAt: "desc" },
-          take: 50,
-          select: { receiptId: true, userId: true, attempts: true, lastError: true, updatedAt: true },
-        }),
-      ]);
-    const counts = Object.fromEntries(byStatus.map((s) => [s.status, s._count]));
+    // The admin Overview polls this, so the usual caught-up queue costs only the
+    // two aggregates; the detail queries run when their count says there is
+    // something to find.
+    const [groups, receiptCounts] = await Promise.all([
+      prisma.extractionJob.groupBy({ by: ["status", "priority"], _count: true }),
+      prisma.receipt.count({ select: { _all: true, annotatedAt: true } }),
+    ]);
+    const counts: Record<string, number> = {};
+    let backfillPending = 0;
+    for (const g of groups) {
+      counts[g.status] = (counts[g.status] ?? 0) + g._count;
+      if (g.priority === 1 && (g.status === "queued" || g.status === "running")) {
+        backfillPending += g._count;
+      }
+    }
+
+    const [oldest, failedJobs] = await Promise.all([
+      counts.queued
+        ? prisma.extractionJob.findFirst({
+            where: { status: "queued" },
+            orderBy: { createdAt: "asc" },
+            select: { createdAt: true },
+          })
+        : null,
+      counts.failed
+        ? prisma.extractionJob.findMany({
+            where: { status: "failed" },
+            orderBy: { updatedAt: "desc" },
+            take: 50,
+            select: { receiptId: true, attempts: true, lastError: true, updatedAt: true },
+          })
+        : [],
+    ]);
 
     // Names/owners for the failed list (a deleted receipt's job may linger
     // until the sweep GCs it — surface it by id rather than hiding it).
-    const failedReceipts = await prisma.receipt.findMany({
-      where: { id: { in: failedJobs.map((j) => j.receiptId) } },
-      select: { id: true, originalName: true, user: { select: { email: true } } },
-    });
+    const failedReceipts = failedJobs.length
+      ? await prisma.receipt.findMany({
+          where: { id: { in: failedJobs.map((j) => j.receiptId) } },
+          select: { id: true, originalName: true, user: { select: { email: true } } },
+        })
+      : [];
     const byId = new Map(failedReceipts.map((r) => [r.id, r]));
 
     return NextResponse.json({
@@ -60,7 +74,7 @@ export async function GET() {
         backfillPending,
         oldestQueuedAt: oldest?.createdAt.toISOString() ?? null,
       },
-      receipts: { total: totalReceipts, annotated },
+      receipts: { total: receiptCounts._all, annotated: receiptCounts.annotatedAt },
       paceMs: annotationPaceMs(),
       ready: aiCallReady(),
       mock: isAiMock(),

@@ -35,12 +35,14 @@ export async function GET(req: NextRequest) {
       ),
     ];
     const existing = new Set(
-      (
-        await prisma.reimbursement.findMany({
-          where: { id: { in: claimIds } },
-          select: { id: true },
-        })
-      ).map((c) => c.id)
+      claimIds.length === 0
+        ? []
+        : (
+            await prisma.reimbursement.findMany({
+              where: { id: { in: claimIds } },
+              select: { id: true },
+            })
+          ).map((c) => c.id)
     );
 
     const items = rows

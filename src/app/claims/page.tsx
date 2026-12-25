@@ -22,21 +22,47 @@ const STATUS_STYLES: Record<string, string> = {
 };
 const STATUS_KEYS = ["generated", "submitted", "rejected", "approved", "paid"] as const;
 
+// Each <Link> scrolled into view costs a server render just for the loading
+// shell. Newest first, so the rows people actually open stay covered.
+const PREFETCH_ROWS = 10;
+
 export default async function ClaimsPage() {
   const userId = await currentUserId();
   if (!userId) redirect(signInPath("/claims"));
 
-  const claims = await prisma.reimbursement.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    include: { _count: { select: { lineItems: true, receipts: true } } },
-  });
-  const searchEnabled = await embeddingEnabled().catch(() => false);
-  // EP3 (docs/ESIGN_SETUP_DISCOVERABILITY.md §3.2): the subtitle is
-  // state-aware. Today's copy promised "or sent for approval" to everyone —
-  // including users outside the switch/allowlist (for whom the promise leaks a
-  // feature they don't have) and un-set-up users (for whom the tap dead-ends).
-  const esign = await esignSetupSnapshot(userId).catch(() => null);
+  const [claims, itemCounts, receiptCounts, searchEnabled, esign, t, tStatus, tDate, format, timeZone] =
+    await Promise.all([
+      prisma.reimbursement.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, totalCents: true, createdAt: true, archivedAt: true },
+      }),
+      // Not `_count` on the claims query: Prisma compiles that to an aggregate
+      // over the whole table (every member's rows) before joining.
+      prisma.lineItem.groupBy({
+        by: ["reimbursementId"],
+        where: { reimbursement: { userId } },
+        _count: { _all: true },
+      }),
+      prisma.reimbursementReceipt.groupBy({
+        by: ["reimbursementId"],
+        where: { reimbursement: { userId } },
+        _count: { _all: true },
+      }),
+      embeddingEnabled().catch(() => false),
+      // EP3 (docs/ESIGN_SETUP_DISCOVERABILITY.md §3.2): the subtitle is
+      // state-aware. Today's copy promised "or sent for approval" to everyone —
+      // including users outside the switch/allowlist (for whom the promise leaks a
+      // feature they don't have) and un-set-up users (for whom the tap dead-ends).
+      esignSetupSnapshot(userId, { homeCard: false }).catch(() => null),
+      getTranslations("Claims"),
+      getTranslations("Common.status"),
+      getTranslations("Common.date"),
+      getFormatter(),
+      getTimeZone(),
+    ]);
+  const itemCountOf = new Map(itemCounts.map((g) => [g.reimbursementId, g._count._all]));
+  const receiptCountOf = new Map(receiptCounts.map((g) => [g.reimbursementId, g._count._all]));
   const subtitleKey = !esign?.eligible
     ? ("subtitlePaper" as const)
     : esign.identityStatus === "attested"
@@ -46,27 +72,25 @@ export default async function ClaimsPage() {
         : esign.identityStatus === "revoked"
           ? ("subtitlePaper" as const)
           : ("subtitleSetup" as const);
-  const t = await getTranslations("Claims");
-  const tStatus = await getTranslations("Common.status");
-  const tDate = await getTranslations("Common.date");
-  const format = await getFormatter();
-  const timeZone = await getTimeZone();
   const now = new Date();
   const dateLabels = { today: tDate("today"), yesterday: tDate("yesterday") };
 
   const active = claims.filter((c) => !c.archivedAt);
   const archived = claims.filter((c) => c.archivedAt);
-  const claimRow = (c: (typeof claims)[number]) => (
+  const claimRow = (c: (typeof claims)[number], prefetch: boolean) => (
     <li key={c.id}>
-      <Link href={`/claims/${c.id}`} className="card card-lift pressable flex items-center justify-between p-4 short:py-2.5" data-testid={`claim-${c.id}`}>
+      <Link href={`/claims/${c.id}`} prefetch={prefetch ? undefined : false} className="card card-lift pressable flex items-center justify-between p-4 short:py-2.5" data-testid={`claim-${c.id}`}>
         <div>
           <div className="font-semibold">
-            {relativeDateLabel(new Date(c.createdAt), now, timeZone, dateLabels, (d) =>
+            {relativeDateLabel(c.createdAt, now, timeZone, dateLabels, (d) =>
               format.dateTime(d, { year: "numeric", month: "long", day: "numeric" })
             )}
           </div>
           <div className="text-sm text-stone-500">
-            {t("counts", { items: c._count.lineItems, receipts: c._count.receipts })}
+            {t("counts", {
+              items: itemCountOf.get(c.id) ?? 0,
+              receipts: receiptCountOf.get(c.id) ?? 0,
+            })}
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -135,7 +159,7 @@ export default async function ClaimsPage() {
       ) : (
         <>
           {active.length > 0 ? (
-            <ul className="space-y-3">{active.map(claimRow)}</ul>
+            <ul className="space-y-3">{active.map((c, i) => claimRow(c, i < PREFETCH_ROWS))}</ul>
           ) : (
             <p className="card p-6 text-center text-sm text-stone-500">{t("allArchived")}</p>
           )}
@@ -144,7 +168,7 @@ export default async function ClaimsPage() {
               <summary className="cursor-pointer py-2 text-sm font-semibold text-stone-600">
                 {t("archivedSection", { count: archived.length })}
               </summary>
-              <ul className="mt-2 space-y-3">{archived.map(claimRow)}</ul>
+              <ul className="mt-2 space-y-3">{archived.map((c) => claimRow(c, false))}</ul>
             </details>
           )}
         </>

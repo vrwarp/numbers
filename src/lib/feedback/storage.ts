@@ -12,6 +12,8 @@ import { dataDir } from "@/lib/config";
  */
 
 const MAX_BYTES = 2_500_000;
+// Longest data URL that can still decode to MAX_BYTES (base64 plus the prefix).
+const MAX_DATA_URL_CHARS = Math.ceil(MAX_BYTES / 3) * 4 + 64;
 const EXT_FOR_TYPE: Record<string, string> = {
   "image/webp": "webp",
   "image/jpeg": "jpg",
@@ -29,7 +31,12 @@ function feedbackDir(): string {
 
 /** Decode a `data:image/...;base64,...` URL, enforce type + size, write to disk.
  *  Returns the relative path (for `FeedbackReport.screenshotPath`) or null. */
-export function saveFeedbackScreenshot(reportId: string, dataUrl: string): string | null {
+export async function saveFeedbackScreenshot(
+  reportId: string,
+  dataUrl: string
+): Promise<string | null> {
+  // Refuse oversized input before the regex and decode touch every byte of it.
+  if (dataUrl.length > MAX_DATA_URL_CHARS) return null;
   const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m) return null;
   const ext = EXT_FOR_TYPE[m[1]];
@@ -42,21 +49,35 @@ export function saveFeedbackScreenshot(reportId: string, dataUrl: string): strin
   }
   if (buf.length === 0 || buf.length > MAX_BYTES) return null;
   const dir = feedbackDir();
-  fs.mkdirSync(dir, { recursive: true });
+  await fs.promises.mkdir(dir, { recursive: true });
   const rel = path.join("feedback", `${reportId}.${ext}`);
-  fs.writeFileSync(path.join(dataDir(), rel), buf);
+  await fs.promises.writeFile(path.join(dataDir(), rel), buf);
   return rel;
 }
 
-/** Read a stored screenshot, guarding against path traversal. */
-export function readFeedbackScreenshot(
-  relPath: string
-): { bytes: Buffer; contentType: string } | null {
+/** Absolute path of a stored screenshot, or null when it escapes the feedback dir. */
+function screenshotAbsPath(relPath: string): string | null {
   if (!relPath) return null;
   const abs = path.resolve(dataDir(), relPath);
   const base = feedbackDir();
-  if (abs !== base && !abs.startsWith(base + path.sep)) return null;
-  if (!fs.existsSync(abs)) return null;
+  return abs !== base && !abs.startsWith(base + path.sep) ? null : abs;
+}
+
+function contentTypeFor(abs: string): string {
   const ext = path.extname(abs).slice(1).toLowerCase();
-  return { bytes: fs.readFileSync(abs), contentType: TYPE_FOR_EXT[ext] ?? "application/octet-stream" };
+  return TYPE_FOR_EXT[ext] ?? "application/octet-stream";
+}
+
+/** Read a stored screenshot, guarding against path traversal. */
+export async function loadFeedbackScreenshot(
+  relPath: string
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const abs = screenshotAbsPath(relPath);
+  if (!abs) return null;
+  try {
+    return { bytes: await fs.promises.readFile(abs), contentType: contentTypeFor(abs) };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
 }

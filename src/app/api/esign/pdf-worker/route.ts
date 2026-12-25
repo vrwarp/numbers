@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import { promisify } from "util";
+import { gzip } from "zlib";
 
 export const runtime = "nodejs";
 
@@ -13,7 +15,12 @@ export const runtime = "nodejs";
  * doesn't try to bundle the ESM worker; next.config's outputFileTracingIncludes
  * copies the file into the standalone build.
  */
-let cached: string | null = null;
+interface WorkerScript {
+  plain: Uint8Array<ArrayBuffer>;
+  gzipped: Uint8Array<ArrayBuffer>;
+}
+
+let script: Promise<WorkerScript> | null = null;
 
 function workerPath(): string {
   const candidates = [
@@ -35,14 +42,29 @@ const POLYFILL =
   "if(typeof o.getOrInsertComputed!=='function'){o.getOrInsertComputed=function(k,f){if(!this.has(k))this.set(k,f(k));return this.get(k)}}}" +
   "p(Map.prototype);p(WeakMap.prototype);})();\n";
 
-export async function GET() {
-  if (cached === null) {
-    cached = POLYFILL + fs.readFileSync(workerPath(), "utf8");
-  }
-  return new Response(cached, {
+async function loadScript(): Promise<WorkerScript> {
+  const source = await fs.promises.readFile(workerPath(), "utf8");
+  const plain = new TextEncoder().encode(POLYFILL + source);
+  return { plain, gzipped: new Uint8Array(await promisify(gzip)(plain, { level: 9 })) };
+}
+
+export async function GET(req: Request) {
+  script ??= loadScript().catch((err) => {
+    script = null; // never cache a failed read
+    throw err;
+  });
+  const { plain, gzipped } = await script;
+  // Compressed here, once per process: the script is ~1.2 MB raw and Next does
+  // not compress this response itself.
+  const useGzip = /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(
+    req.headers.get("accept-encoding") ?? ""
+  );
+  return new Response(useGzip ? gzipped : plain, {
     headers: {
       "Content-Type": "text/javascript; charset=utf-8",
       "Cache-Control": "public, max-age=31536000, immutable",
+      Vary: "Accept-Encoding",
+      ...(useGzip ? { "Content-Encoding": "gzip" } : {}),
     },
   });
 }

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
@@ -29,9 +30,14 @@ export async function currentUserId(): Promise<string | null> {
   return verifySessionToken(token);
 }
 
-/** Load the signed-in user's row, or null if unauthenticated (or deleted). */
-export async function currentUser() {
+/**
+ * Load the signed-in user's row, or null if unauthenticated (or deleted).
+ * The root layout and most pages both need it: cache() shares one read within
+ * a single server render. Route handlers run outside a render, where it is a
+ * plain call, so a handler that writes the row and re-reads it stays correct.
+ */
+export const currentUser = cache(async () => {
   const userId = await currentUserId();
   if (!userId) return null;
   return prisma.user.findUnique({ where: { id: userId } });
-}
+});

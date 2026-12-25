@@ -33,7 +33,7 @@
  *    for both the never-enrolled and lapsed cases — one string, no selector.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   connectSigningSession,
@@ -79,10 +79,20 @@ export function useSigningSession(env: EsignEnv | null) {
   // modal on every later page load. Reset when a new env probe starts.
   const [justConnected, setJustConnected] = useState(false);
 
+  // Callers re-load the env often (each roster change, each admin toggle).
+  // Re-probing the same account must keep the phase it already settled on:
+  // bouncing through "checking" unmounts the gated UI and re-fires every
+  // effect keyed on `phase === "ready"`, which re-loads the env again.
+  const probedAccount = useRef<string | null>(null);
+
   useEffect(() => {
     if (!env) return;
     let cancelled = false;
-    setPhase("checking");
+    const account = `${env.backend}:${env.me.userId}:${env.me.email}`;
+    if (probedAccount.current !== account) {
+      probedAccount.current = account;
+      setPhase("checking");
+    }
     setJustConnected(false);
     void (async () => {
       try {

@@ -1,15 +1,11 @@
 import { renderBrandIcon } from "@/lib/brand/icons";
+import { brandIconResponse } from "@/lib/brand/respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** iOS home-screen icon (180px) — CANARY-aware, see src/lib/brand/icons.ts. */
-export async function GET() {
+export async function GET(req: Request) {
   const body = await renderBrandIcon("apple-touch-icon");
-  return new Response(new Uint8Array(body), {
-    headers: {
-      "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=300, must-revalidate",
-    },
-  });
+  return brandIconResponse(req, new Uint8Array(body));
 }

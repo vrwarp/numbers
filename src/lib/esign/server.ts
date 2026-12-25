@@ -82,15 +82,22 @@ export function esignAccessAllowed(
  * allowlisted members may enroll or run ceremonies/queues. Like A5 this gates
  * the APP's surfaces only — roster validity is cryptographic and unaffected;
  * signatures collected while allowed stay valid forever, and verification
- * surfaces never check it.
+ * surfaces never check it. A caller that already read this user's row in the
+ * SAME request passes it as `loaded` (null = no such user) to skip the re-read.
  */
-export async function requireEsignAccess(userId: string): Promise<RegistryRow> {
+export async function requireEsignAccess(
+  userId: string,
+  loaded?: { role: string; esignAllowed: boolean } | null
+): Promise<RegistryRow> {
   const registry = await requireEnabledRegistry();
   if (registry.scope === "allowlist") {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true, esignAllowed: true },
-    });
+    const user =
+      loaded !== undefined
+        ? loaded
+        : await prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true, esignAllowed: true },
+          });
     if (!user || !esignAccessAllowed(registry, user)) {
       throw new ApiError(
         409,
@@ -130,35 +137,79 @@ function checkRawDocs(docs: unknown): RawLedgerEventDoc[] {
   });
 }
 
-/** Append raw docs to the mirror (create-once per (ledgerId, eventId)). */
-async function mirrorRawDocs(ledgerId: string, docs: RawLedgerEventDoc[]): Promise<void> {
-  for (const doc of docs) {
+interface MirrorRow {
+  ledgerId: string;
+  eventId: string;
+  createdAtMs: bigint;
+  encryptedData: string;
+  iv: string;
+}
+
+/**
+ * Create the mirror rows a ledger lacks (create-once per (ledgerId, eventId);
+ * the first of two rows sharing an eventId wins). Reports re-offer the whole
+ * ledger, so nearly every row already exists: read the known ids once instead
+ * of provoking a unique violation per row. Any failure other than "already
+ * there" goes to `onError` — a silently dropped event is a silently wrong
+ * mirror.
+ */
+export async function createMissingMirrorRows(
+  ledgerId: string,
+  rows: MirrorRow[],
+  onError: (row: MirrorRow, err: unknown) => void
+): Promise<void> {
+  const missing = new Map<string, MirrorRow>();
+  for (const row of rows) if (!missing.has(row.eventId)) missing.set(row.eventId, row);
+  if (missing.size > 1) {
+    const known = await prisma.ledgerEventMirror.findMany({
+      where: { ledgerId, eventId: { in: [...missing.keys()] } },
+      select: { eventId: true },
+    });
+    for (const { eventId } of known) missing.delete(eventId);
+  }
+  if (missing.size > 1) {
     try {
-      await prisma.ledgerEventMirror.create({
-        data: {
-          ledgerId,
-          eventId: doc.eventId,
-          // Firestore reports live with nanosecond precision → fractional ms;
-          // BigInt() throws on fractions, so round. (Found by the emulator
-          // e2e — the SQLite mock only ever produced integer timestamps.)
-          createdAtMs: BigInt(Math.round(doc.createdAtMs)),
-          encryptedData: doc.encryptedData,
-          iv: doc.iv,
-        },
-      });
-    } catch (err) {
-      // Duplicate report (same ledgerId+eventId) is idempotent success;
-      // anything else must NOT be swallowed — a silently dropped event is a
-      // silently wrong mirror.
-      if ((err as { code?: string })?.code !== "P2002") throw err;
+      await prisma.ledgerEventMirror.createMany({ data: [...missing.values()] });
+      return;
+    } catch {
+      // A concurrent report may have landed some of these: settle row by row.
     }
   }
+  for (const row of missing.values()) {
+    try {
+      await prisma.ledgerEventMirror.create({ data: row, select: { id: true } });
+    } catch (err) {
+      // Duplicate report (same ledgerId+eventId) is idempotent success.
+      if ((err as { code?: string })?.code !== "P2002") onError(row, err);
+    }
+  }
+}
+
+/** Append raw docs to the mirror (create-once per (ledgerId, eventId)). */
+async function mirrorRawDocs(ledgerId: string, docs: RawLedgerEventDoc[]): Promise<void> {
+  await createMissingMirrorRows(
+    ledgerId,
+    docs.map((doc) => ({
+      ledgerId,
+      eventId: doc.eventId,
+      // Firestore reports live with nanosecond precision → fractional ms;
+      // BigInt() throws on fractions, so round. (Found by the emulator
+      // e2e — the SQLite mock only ever produced integer timestamps.)
+      createdAtMs: BigInt(Math.round(doc.createdAtMs)),
+      encryptedData: doc.encryptedData,
+      iv: doc.iv,
+    })),
+    (_row, err) => {
+      throw err;
+    }
+  );
 }
 
 export async function mirroredRawDocs(ledgerId: string): Promise<RawLedgerEventDoc[]> {
   const rows = await prisma.ledgerEventMirror.findMany({
     where: { ledgerId },
     orderBy: [{ createdAtMs: "asc" }, { eventId: "asc" }],
+    select: { eventId: true, createdAtMs: true, encryptedData: true, iv: true },
   });
   return rows.map((r) => ({
     eventId: r.eventId,
@@ -170,13 +221,33 @@ export async function mirroredRawDocs(ledgerId: string): Promise<RawLedgerEventD
 
 /** Stamp the decrypted action kind onto mirror rows once verified. */
 async function stampKinds(ledgerId: string, events: VerifiedEvent[]): Promise<void> {
-  for (const e of events) {
-    await prisma.ledgerEventMirror
-      .updateMany({
-        where: { ledgerId, eventId: e.eventId, kind: "" },
-        data: { kind: (e.action as { t?: string }).t ?? "?", verifiedAt: new Date() },
-      })
-      .catch(() => {});
+  try {
+    // Rows are stamped once, so on a repeat report almost none are left to do.
+    const unstamped =
+      events.length > 1
+        ? new Set(
+            (
+              await prisma.ledgerEventMirror.findMany({
+                where: { ledgerId, kind: "" },
+                select: { eventId: true },
+              })
+            ).map((r) => r.eventId)
+          )
+        : null;
+    const idsByKind = new Map<string, string[]>();
+    for (const e of events) {
+      if (unstamped && !unstamped.has(e.eventId)) continue;
+      const kind = (e.action as { t?: string }).t ?? "?";
+      idsByKind.set(kind, [...(idsByKind.get(kind) ?? []), e.eventId]);
+    }
+    for (const [kind, eventIds] of idsByKind) {
+      await prisma.ledgerEventMirror.updateMany({
+        where: { ledgerId, eventId: { in: eventIds }, kind: "" },
+        data: { kind, verifiedAt: new Date() },
+      });
+    }
+  } catch {
+    // Diagnostic labels only — never fail a report over them.
   }
 }
 
@@ -215,7 +286,17 @@ export async function reportRosterEvents(
 
 async function syncRosterMirrors(roster: RosterTimeline): Promise<void> {
   const now = Date.now();
-  const identities = await prisma.signerIdentity.findMany();
+  // Never select signatureImage here: it is up to 150 KB per member.
+  const identities = await prisma.signerIdentity.findMany({
+    select: {
+      id: true,
+      userId: true,
+      publicKey: true,
+      status: true,
+      attestedAt: true,
+      user: { select: { role: true } },
+    },
+  });
   for (const identity of identities) {
     // Judge the identity row by its DECLARED key, never by uid alone: a
     // member mid-re-enrollment (start-over) has already declared a NEW
@@ -228,18 +309,23 @@ async function syncRosterMirrors(roster: RosterTimeline): Promise<void> {
       (m) => m.revokedAtMs === undefined || m.revokedAtMs > now
     );
     if (active) {
-      await prisma.signerIdentity.update({
-        where: { id: identity.id },
-        data: {
-          status: "attested",
-          attestedAt: new Date(active.attestedAtMs),
-        },
-      });
+      const attestedAt = new Date(active.attestedAtMs);
+      if (
+        identity.status !== "attested" ||
+        identity.attestedAt?.getTime() !== attestedAt.getTime()
+      ) {
+        await prisma.signerIdentity.update({
+          where: { id: identity.id },
+          data: { status: "attested", attestedAt },
+          select: { id: true },
+        });
+      }
     } else if (entries.length > 0 && identity.status !== "revoked") {
       // The declared key WAS on the roster and is now revoked/superseded.
       await prisma.signerIdentity.update({
         where: { id: identity.id },
         data: { status: "revoked" },
+        select: { id: true },
       });
     }
     // A key the roster has never seen stays as-is (pending enrollment).
@@ -248,8 +334,10 @@ async function syncRosterMirrors(roster: RosterTimeline): Promise<void> {
     const highest = roles.sort((a, b) => (ROLE_RANK[b] ?? 0) - (ROLE_RANK[a] ?? 0))[0] as
       | EsignRole
       | undefined;
+    const role = highest ?? "member";
+    if (identity.user.role === role) continue;
     await prisma.user
-      .update({ where: { id: identity.userId }, data: { role: highest ?? "member" } })
+      .update({ where: { id: identity.userId }, data: { role }, select: { id: true } })
       .catch((err) => {
         // The role mirror drives every app-surface grant, so a lost write
         // leaves someone silently under- or over-privileged until the next
@@ -273,9 +361,11 @@ export async function claimEvaluation(
   registry: RegistryRow,
   ctx: ClaimLedgerContext
 ): Promise<{ roster: RosterTimeline; evaluation: ClaimEvaluation; events: VerifiedEvent<ClaimAction>[] }> {
-  const roster = await rosterTimeline(registry);
-  const docs = await mirroredRawDocs(ctx.ledgerId);
-  const { events } = await openLedger(ctx.ledgerKey, docs);
+  // Independent ledgers: their WebCrypto work overlaps on the thread pool.
+  const [roster, { events }] = await Promise.all([
+    rosterTimeline(registry),
+    mirroredRawDocs(ctx.ledgerId).then((docs) => openLedger(ctx.ledgerKey, docs)),
+  ]);
   const evaluation = evaluateClaimLedger({
     claimId: ctx.claimId,
     ledgerId: ctx.ledgerId,

@@ -3,11 +3,11 @@ import { PDFDocument } from "pdf-lib";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { requireEsignAccess } from "@/lib/esign/server";
-import { claimAccessRole, signedPacketPath } from "@/lib/esign/claim-server";
+import { signedPacketPath } from "@/lib/esign/claim-server";
 import { readStoredFile } from "@/lib/storage";
 import { FORM_ROWS_PER_PAGE, appTimeZone, publicBaseUrl, esignRootFingerprint } from "@/lib/config";
 import { drawCertificateCover } from "@/lib/esign/certificate";
-import { signatureAnchor } from "@/lib/pdf/generate";
+import { PDF_PARSE, signatureAnchor } from "@/lib/pdf/generate";
 import { loadTemplateBytes } from "@/lib/pdf/loadTemplate";
 import { savePrintable } from "@/lib/pdf/save";
 import { formatApprovalDate, pngFromDataUrl, stampApprovalMarks } from "@/lib/esign/approved-packet";
@@ -33,11 +33,11 @@ const MAX_PACKETS = 50;
 export async function POST(req: Request) {
   return handleApi(async () => {
     const userId = await requireUserId();
-    const registry = await requireEsignAccess(userId);
     const me = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, financePaused: true },
+      select: { role: true, esignAllowed: true, financePaused: true },
     });
+    const registry = await requireEsignAccess(userId, me);
     if ((me?.role !== "treasurer" && me?.role !== "admin") || me.financePaused) {
       throw new ApiError(404, "Not found");
     }
@@ -59,36 +59,58 @@ export async function POST(req: Request) {
     const rootPin = esignRootFingerprint();
     const out = await PDFDocument.create();
 
-    for (const id of ids) {
-      const claim = await prisma.reimbursement.findUnique({
-        where: { id },
-        include: {
-          user: { select: { fullName: true, email: true } },
-          lineItems: { select: { isExcluded: true } },
-        },
-      });
+    // Every claim on the cross-user queue is readable under the treasurer/admin
+    // grant checked above (§6.3), so the batch loads — and is refused — as a
+    // whole before any packet bytes are read or parsed.
+    const claimsById = new Map(
+      (
+        await prisma.reimbursement.findMany({
+          where: { id: { in: ids } },
+          select: {
+            id: true,
+            userId: true,
+            status: true,
+            packetSha256: true,
+            approvedPacketSha256: true,
+            checkNumber: true,
+            publicToken: true,
+            user: { select: { fullName: true, email: true } },
+            lineItems: { select: { isExcluded: true } },
+          },
+        })
+      ).map((c) => [c.id, c])
+    );
+    const claims = ids.map((id) => {
+      const claim = claimsById.get(id);
       if (!claim) throw new ApiError(404, "Claim not found");
-      // Fail-closed even for the role-read grant (cross-tenant ⇒ 404).
-      await claimAccessRole(claim, userId);
       if (!["approved", "paid"].includes(claim.status) || !claim.packetSha256) {
         throw new ApiError(409, "Only approved or paid packets can be printed");
       }
-      const packetSha256 = claim.packetSha256;
-
-      const records = await prisma.signatureRecord.findMany({
-        where: { reimbursementId: id, packetSha256 },
-        orderBy: { createdAt: "asc" },
-      });
-
-      if (includeCertificate) {
-        const signerNames = new Map(
-          (
+      return { ...claim, packetSha256: claim.packetSha256 };
+    });
+    const allRecords = await prisma.signatureRecord.findMany({
+      where: { reimbursementId: { in: ids } },
+      orderBy: { createdAt: "asc" },
+    });
+    const signerNames = new Map(
+      includeCertificate
+        ? (
             await prisma.user.findMany({
-              where: { id: { in: records.map((r) => r.signerUserId) } },
+              where: { id: { in: [...new Set(allRecords.map((r) => r.signerUserId))] } },
               select: { id: true, fullName: true, email: true },
             })
           ).map((u) => [u.id, u.fullName || u.email])
-        );
+        : []
+    );
+    let defaultPlacement: SignaturePlacement | undefined;
+
+    for (const claim of claims) {
+      const { id, packetSha256 } = claim;
+      const records = allRecords.filter(
+        (r) => r.reimbursementId === id && r.packetSha256 === packetSha256
+      );
+
+      if (includeCertificate) {
         await drawCertificateCover(out, {
           claimId: id,
           ownerName: claim.user.fullName || claim.user.email,
@@ -121,7 +143,10 @@ export async function POST(req: Request) {
       } else {
         deliveryBytes = await readStoredFile(signedPacketPath(claim.userId, id, packetSha256));
       }
-      const packet = await PDFDocument.load(new Uint8Array(deliveryBytes), { ignoreEncryption: true });
+      const packet = await PDFDocument.load(new Uint8Array(deliveryBytes), {
+        ignoreEncryption: true,
+        ...PDF_PARSE,
+      });
 
       // Form pages come first in the packet; receipts (if any) follow. Drop the
       // receipt tail unless it was asked for.
@@ -152,13 +177,13 @@ export async function POST(req: Request) {
           signaturePng: pngFromDataUrl(approverIdentity?.signatureImage),
           placement:
             approvePayload.signaturePlacement ??
-            (await signatureAnchor(await loadTemplateBytes(), "approver")),
+            (defaultPlacement ??= await signatureAnchor(await loadTemplateBytes(), "approver")),
         });
       }
     }
 
     const bytes = await savePrintable(out);
-    return new NextResponse(new Uint8Array(bytes), {
+    return new NextResponse(bytes as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="cfcc-packets-${ids.length}.pdf"`,

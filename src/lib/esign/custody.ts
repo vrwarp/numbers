@@ -34,10 +34,13 @@ export type DeviceStatus =
 export interface KeyCustody {
   /** The member's identity keypair (roster keypair), if available on this device. */
   getIdentity(rosterLedgerId: string): Promise<SigningKeyPair | null>;
-  /** Create-or-load the identity keypair for this roster. */
+  /** Create-or-load the identity keypair for this roster. On return the roster
+   *  ledger key is in the keystore too — no separate saveLedgerKey needed. */
   ensureIdentity(rosterLedgerId: string, rosterLedgerKey: string): Promise<SigningKeyPair>;
   getLedgerKey(ledgerId: string): Promise<string | null>;
-  saveLedgerKey(ledgerId: string, keyB64: string): Promise<void>;
+  /** `identity` is the member's roster keypair when the caller already loaded
+   *  it; omitted, custody reads it from the keystore. */
+  saveLedgerKey(ledgerId: string, keyB64: string, identity?: SigningKeyPair): Promise<void>;
   getRootPin(): Promise<string | null>;
   setRootPin(fingerprintHex: string): Promise<void>;
   /** Where this browser stands in the member's device fleet (§M2). */
@@ -67,21 +70,29 @@ function idb(): Promise<IDBDatabase> {
 
 async function kvGet<T>(key: string): Promise<T | null> {
   const db = await idb();
-  return new Promise((resolve, reject) => {
-    const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
-    req.onsuccess = () => resolve((req.result as T) ?? null);
-    req.onerror = () => reject(req.error);
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
+      req.onsuccess = () => resolve((req.result as T) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 async function kvSet(key: string, value: unknown): Promise<void> {
   const db = await idb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 // --- charproof custody (both backends) ------------------------------------------
@@ -237,13 +248,20 @@ export class CharproofKeyCustody implements KeyCustody {
     }
   }
 
-  async saveLedgerKey(ledgerId: string, keyB64: string): Promise<void> {
+  async saveLedgerKey(
+    ledgerId: string,
+    keyB64: string,
+    knownIdentity?: SigningKeyPair
+  ): Promise<void> {
     const cp = await this.lib();
     const existing = await cp.loadFromKeystore(ledgerId);
     if (existing) return;
     // Seed the claim ledger with the ROSTER identity (§4.1) — never a fresh key.
-    const registry = this.rosterLedgerId ?? (await kvGet<string>("rosterLedgerId"));
-    const identity = registry ? await this.getIdentity(registry) : null;
+    let identity = knownIdentity ?? null;
+    if (!identity) {
+      const registry = this.rosterLedgerId ?? (await kvGet<string>("rosterLedgerId"));
+      identity = registry ? await this.getIdentity(registry) : null;
+    }
     if (!identity) throw new Error("Enroll a signing identity before joining ledgers");
     await cp.saveToKeystore(ledgerId, {
       symmetricKey: keyB64,

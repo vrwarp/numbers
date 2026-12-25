@@ -157,9 +157,13 @@ export async function rulesHealth(): Promise<RulesVerdict> {
     const verdict = await withToken(raw, async (token): Promise<RulesVerdict> => {
       // Store-it-safely guard: a SAVED key must be read-only. If it can write,
       // flag it — a persisted deploy-capable key is the standing-credential risk.
+      // The ruleset read rides alongside the probe; the probe's verdict still
+      // comes first, whatever the read does.
+      const deployedRead = deployedRulesSource(token, projectId);
+      deployedRead.catch(() => {});
       const perms = await grantedPermissions(token, projectId, [READ_PERMISSION, ...WRITE_PERMISSIONS]);
       if (perms && WRITE_PERMISSIONS.some((p) => perms.has(p))) return { status: "key-overprivileged" };
-      const deployed = await deployedRulesSource(token, projectId);
+      const deployed = await deployedRead;
       if ("missing" in deployed) return { status: "no-release" };
       if ("error" in deployed) return { status: "error", detail: deployed.error };
       return rulesMatch(deployed.source, FIRESTORE_RULES_SOURCE) ? { status: "match" } : { status: "drift" };

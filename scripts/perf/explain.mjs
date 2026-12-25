@@ -35,12 +35,37 @@ const QUERIES = [
   },
   {
     name: "admin overview: extraction logs in last 30d",
-    sql: `SELECT status, kind FROM ExtractionLog WHERE createdAt >= datetime('now','-30 day')`,
+    sql: `SELECT status, kind FROM ExtractionLog WHERE createdAt >= ${Date.now() - 30 * 86_400_000}`,
   },
   {
     name: "approvals inbox (approverUserId, ordered by submittedAt)",
     sql: `SELECT id FROM Reimbursement WHERE approverUserId IS NOT NULL
           AND status IN ('submitted','approved','rejected','paid') ORDER BY submittedAt DESC`,
+  },
+  {
+    name: "shoebox list: claims per receipt",
+    sql: `SELECT reimbursementId, receiptId FROM ReimbursementReceipt
+          WHERE receiptId IN (SELECT id FROM Receipt WHERE userId = (SELECT id FROM User LIMIT 1))`,
+  },
+  {
+    name: "amount search: my receipts JOIN rows",
+    sql: `SELECT DISTINCT r.id, r.createdAt FROM Receipt r
+          LEFT JOIN LineItem li ON li.receiptId = r.id AND li.amountCents IN (1000)
+          WHERE (r.merchant LIKE '%10.00%' OR r.extractedTotalCents = 1000 OR li.amountCents = 1000)
+          AND r.userId = (SELECT id FROM User LIMIT 1) ORDER BY r.createdAt DESC LIMIT 20`,
+  },
+  {
+    name: "embedding worker: next queued job",
+    sql: `SELECT id FROM EmbeddingJob WHERE status = 'queued' AND nextAttemptAt <= ${Date.now()}
+          ORDER BY priority ASC, createdAt ASC LIMIT 1`,
+  },
+  {
+    name: "admin logs: newest AI errors",
+    sql: `SELECT id FROM ExtractionLog WHERE status = 'error' ORDER BY createdAt DESC LIMIT 50`,
+  },
+  {
+    name: "admin logs: newest audit events",
+    sql: `SELECT id FROM AuditEvent ORDER BY createdAt DESC LIMIT 50`,
   },
   {
     name: "signer identities by status",

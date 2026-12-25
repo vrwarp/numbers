@@ -7,7 +7,7 @@
 
 import fs from "fs/promises";
 import path from "path";
-import type { LineItem, Reimbursement } from "@prisma/client";
+import type { LineItem, Prisma, Reimbursement } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api";
 import { dataDir } from "@/lib/config";
@@ -86,6 +86,7 @@ export async function setPendingAction(
   await prisma.reimbursement.update({
     where: { id: claimId },
     data: { pendingActionsJson: JSON.stringify(map) },
+    select: { id: true },
   });
 }
 
@@ -113,7 +114,10 @@ export async function rowsDigestAndTotal(
 export async function requireAttestedIdentity(
   userId: string
 ): Promise<{ publicKey: string; signatureImage: string }> {
-  const identity = await prisma.signerIdentity.findUnique({ where: { userId } });
+  const identity = await prisma.signerIdentity.findUnique({
+    where: { userId },
+    select: { status: true, publicKey: true, signatureImage: true },
+  });
   if (!identity || identity.status !== "attested" || !identity.publicKey) {
     throw new ApiError(409, "Your signing identity is not attested yet");
   }
@@ -122,7 +126,37 @@ export async function requireAttestedIdentity(
 
 // --- Claim summary serializer for approver/finance/verification views ------------
 
-export function claimSummary(claim: Reimbursement & { lineItems: LineItem[] }, ownerName: string) {
+/** Exactly the columns claimSummary() reads — list views select these rather
+ *  than whole claim and line-item rows. */
+export const claimSummarySelect = {
+  id: true,
+  userId: true,
+  status: true,
+  approverUserId: true,
+  claimDescription: true,
+  packetSha256: true,
+  signatureLedgerId: true,
+  submitSeq: true,
+  submittedAt: true,
+  decidedAt: true,
+  paidAt: true,
+  checkNumber: true,
+  lineItems: {
+    select: {
+      description: true,
+      amountCents: true,
+      ministry: true,
+      event: true,
+      isExcluded: true,
+      sortOrder: true,
+    },
+  },
+} satisfies Prisma.ReimbursementSelect;
+
+export function claimSummary(
+  claim: Prisma.ReimbursementGetPayload<{ select: typeof claimSummarySelect }>,
+  ownerName: string
+) {
   const active = claim.lineItems.filter((it) => !it.isExcluded);
   return {
     id: claim.id,

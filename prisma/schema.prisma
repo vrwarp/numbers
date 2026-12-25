@@ -268,7 +268,6 @@ model LedgerEventMirror {
   verifiedAt    DateTime?
 
   @@unique([ledgerId, eventId])
-  @@index([ledgerId])
 }
 
 // Verified mirror of claim-ledger actions; outlives the claim (retention).
@@ -378,6 +377,9 @@ model LineItem {
   originalAmountCents Int?
 
   @@index([reimbursementId])
+  // Amount search and the team grant go receipt → rows, and a receipt delete
+  // cascades here; with no index the search is quadratic.
+  @@index([receiptId])
 }
 
 // One row per AI call (success or failure): the exact prompt, the raw model
@@ -408,8 +410,13 @@ model ExtractionLog {
   createdAt       DateTime       @default(now())
 
   @@index([userId, createdAt])
-  @@index([reimbursementId])
+  // createdAt rides along so the planner prefers it over walking the user's
+  // whole history for one claim's logs (production never runs ANALYZE).
+  @@index([reimbursementId, createdAt])
   @@index([receiptId])
+  // Admin health/log queries by time. Rows carry whole prompts, so status and
+  // kind ride along to keep them off the table.
+  @@index([createdAt, status, kind])
 }
 
 // Background receipt-annotation queue: one job per receipt, processed by the
@@ -443,7 +450,8 @@ model ExtractionJob {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  @@index([status, priority, nextAttemptAt])
+  // The worker's ORDER BY: next job without sorting the whole backlog.
+  @@index([status, priority, createdAt])
   @@index([userId, status])
 }
 
@@ -461,14 +469,16 @@ model AuditEvent {
   detail          String // JSON, e.g. {"changes":{"amountCents":{"from":864,"to":725}}}
   createdAt       DateTime       @default(now())
 
-  @@index([reimbursementId])
   @@index([userId, createdAt])
-  // The admin logs screen offers an action filter, which it populates with a
-  // DISTINCT over this column. Unindexed that is a full scan + temp B-tree of
-  // every audit event the deployment ever wrote: measured at 60k rows
-  // (scripts/perf/index-scale.mjs) it costs 12.4ms, versus 0.28ms with this
-  // index — the one index of ~13 candidates that measurably paid for itself.
-  @@index([action])
+  // Declared after the userId index on purpose: SQLite breaks the tie between
+  // the two in favour of the newer one, and a claim's trail is far shorter
+  // than a member's whole history.
+  @@index([reimbursementId, createdAt])
+  // The admin logs screen: its action filter is populated with a DISTINCT over
+  // `action` and lists the newest matches; unfiltered it lists the newest rows.
+  // Without these both sort every audit event the deployment ever wrote.
+  @@index([action, createdAt])
+  @@index([createdAt])
 }
 
 // User-initiated feedback / bug report (docs/FEEDBACK_DESIGN.md). One row per
@@ -691,7 +701,6 @@ model Embedding {
   updatedAt    DateTime @updatedAt
 
   @@unique([kind, targetId, model])
-  @@index([model, userId])
 }
 
 // Durable embed work queue. One live row per (kind, targetId, model);
@@ -723,7 +732,8 @@ model EmbeddingJob {
   updatedAt      DateTime  @updatedAt
 
   @@unique([kind, targetId, model])
-  @@index([status, priority, nextAttemptAt])
+  // The worker's ORDER BY: next job without sorting the whole rebuild queue.
+  @@index([status, priority, createdAt])
   @@index([userId, status])
 }
 
@@ -796,7 +806,6 @@ model NotificationJob {
 
   @@index([status, nextAttemptAt])
   @@index([userId, createdAt])
-  @@index([targetId])
 }
 
 // Join table: a claim bundles many receipts; a receipt may (rarely) appear in
@@ -808,6 +817,9 @@ model ReimbursementReceipt {
   receipt         Receipt       @relation(fields: [receiptId], references: [id], onDelete: Cascade)
 
   @@id([reimbursementId, receiptId])
+  // The primary key only leads with the claim; every shoebox list walks the
+  // join from the receipt side.
+  @@index([receiptId])
 }
 
 // A personal access token for the MCP backend (docs/MCP_DESIGN.md): the

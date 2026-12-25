@@ -1,6 +1,15 @@
-import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from "pdf-lib";
+import {
+  ParseSpeeds,
+  PDFDocument,
+  PDFFont,
+  PDFPage,
+  PDFTextField,
+  rgb,
+  StandardFonts,
+  type PDFField,
+} from "pdf-lib";
 import { paginateItems } from "./paginate";
-import { applyQrStamp } from "./qr";
+import { applyQrStamp, qrMatrix } from "./qr";
 import { embedCjkFont } from "./fonts";
 import { savePrintable } from "./save";
 import { flattenStencilShading } from "./printsafe";
@@ -96,6 +105,38 @@ const OFFICIAL_ROW_FIELD_HEIGHT = 17.76;
 const VARIANT_ROW_MAX_FONT_SIZE = 10;
 
 /**
+ * pdf-lib's default parse yields through a ≥1 ms timer every 100 objects —
+ * dead time that dominates loading a 200 KB form. This still yields on large
+ * documents, just far less often.
+ */
+export const PDF_PARSE = { parseSpeed: ParseSpeeds.Fast } as const;
+
+/**
+ * Fitting measures the same strings over and over (each candidate size, each
+ * growing line, the same ministry on every row), and a CJK measurement is a
+ * full OpenType layout. Width is exactly linear in size, so remember it at the
+ * 1000-unit em. Weakly keyed: the memo dies with its document's font.
+ */
+const emWidths = new WeakMap<PDFFont, Map<string, number>>();
+
+function textWidth(font: PDFFont, text: string, size: number): number {
+  let widths = emWidths.get(font);
+  if (!widths) emWidths.set(font, (widths = new Map()));
+  let width = widths.get(text);
+  if (width === undefined) widths.set(text, (width = font.widthOfTextAtSize(text, 1000)));
+  return width * (size / 1000);
+}
+
+/** The font's encodable code points; the CJK face has ~45k, so build it once. */
+const charsets = new WeakMap<PDFFont, Set<number>>();
+
+function charsetOf(font: PDFFont): Set<number> {
+  let charset = charsets.get(font);
+  if (!charset) charsets.set(font, (charset = new Set(font.getCharacterSet())));
+  return charset;
+}
+
+/**
  * Largest font size ≤ maxSize at which `text` stays inside `bounds`.
  * Mirrors pdf-lib's field appearance layout — multiline fields wrap greedily
  * by measured word width with 1.2 × font height per line; single-line fields
@@ -125,7 +166,7 @@ function textFits(
 ): boolean {
   if (!multiline) {
     return (
-      font.widthOfTextAtSize(text, size) <= bounds.width &&
+      textWidth(font, text, size) <= bounds.width &&
       font.heightAtSize(size) <= bounds.height
     );
   }
@@ -136,7 +177,7 @@ function textFits(
     let remaining = bounds.width;
     for (let i = 0; i < words.length; i++) {
       const word = i < words.length - 1 ? `${words[i]} ` : words[i];
-      const wordWidth = font.widthOfTextAtSize(word, size);
+      const wordWidth = textWidth(font, word, size);
       remaining -= wordWidth;
       if (remaining <= 0) {
         lines += 1;
@@ -157,7 +198,7 @@ function textFits(
  * omission stays visible next to the attached receipt.
  */
 export function toEncodableText(text: string, font: PDFFont): string {
-  const charset = new Set(font.getCharacterSet());
+  const charset = charsetOf(font);
   // Normalize whitespace the appearance font cannot encode BEFORE the charset
   // check: U+2028/U+2029 act as newlines, every other exotic space (tab,
   // NBSP, the ideographic space U+3000 a Chinese IME emits) becomes a plain
@@ -195,7 +236,7 @@ export function wrapTextMeasured(
   width: number,
   size: number
 ): string {
-  const fits = (s: string) => font.widthOfTextAtSize(s, size) <= width;
+  const fits = (s: string) => textWidth(font, s, size) <= width;
   const lines: string[] = [];
   for (const paragraph of text.split(/[\n\f\r]/)) {
     let line = "";
@@ -255,14 +296,32 @@ export async function generateClaimPdf(input: ClaimPdfInput): Promise<Uint8Array
   const pages = paginateItems(input.items, input.rowsPerPage);
   const grandTotal = input.items.reduce((s, it) => s + it.amountCents, 0);
 
+  // Same code on every form page — solving its mask is ~10 ms, so do it once.
+  const selfLinkQr = input.selfLinkUrl ? qrMatrix(input.selfLinkUrl) : undefined;
+
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-    const filled = await fillFormPage(input, pages[pageIndex], pageIndex, pages.length, grandTotal);
+    const filled = await fillFormPage(
+      input,
+      pages[pageIndex],
+      pageIndex,
+      pages.length,
+      grandTotal,
+      selfLinkQr
+    );
     const [page] = await doc.copyPages(filled, [0]);
     doc.addPage(page);
   }
 
-  for (let i = 0; i < input.receipts.length; i++) {
-    await appendReceipt(doc, helv, cjkFont, input.receipts[i], i + 1, input.receipts.length);
+  const total = input.receipts.length;
+  for (let start = 0; start < total; start += TRANSCODE_BATCH) {
+    // Transcoding dominates a photo-heavy packet and runs off the main thread,
+    // so overlap it; pages are still appended strictly in receipt order.
+    const batch = await Promise.all(
+      input.receipts.slice(start, start + TRANSCODE_BATCH).map(embeddableReceipt)
+    );
+    for (const [i, receipt] of batch.entries()) {
+      await appendReceipt(doc, helv, cjkFont, receipt, start + i + 1, total);
+    }
   }
 
   return savePrintable(doc);
@@ -274,9 +333,10 @@ async function fillFormPage(
   items: PdfLineItem[],
   pageIndex: number,
   pageCount: number,
-  grandTotalCents: number
+  grandTotalCents: number,
+  selfLinkQr?: boolean[][]
 ): Promise<PDFDocument> {
-  const tpl = await PDFDocument.load(input.templateBytes);
+  const tpl = await PDFDocument.load(input.templateBytes, PDF_PARSE);
   // Before anything is drawn: the form's shaded bands are Word-exported
   // stencil tiling patterns that make printer RIPs stall on this page (see
   // ./printsafe). Swapping them for the equivalent flat tint changes nothing a
@@ -285,6 +345,11 @@ async function fillFormPage(
   const form = tpl.getForm();
   const helv = await tpl.embedFont(StandardFonts.Helvetica);
   let cjk: PDFFont | null = null;
+  // form.getTextField() re-walks and re-wraps the whole field tree per lookup.
+  const fields = new Map<string, PDFField>();
+  for (const field of form.getFields()) {
+    if (!fields.has(field.getName())) fields.set(field.getName(), field);
+  }
 
   // Values that don't fit their field at the design size (wide ALL-CAPS
   // descriptions, long ministry names, long addresses) shrink just enough to
@@ -305,7 +370,8 @@ async function fillFormPage(
         font = cjk ??= await embedCjkFont(tpl);
         value = toEncodableText(rawValue, font);
       }
-      const field = form.getTextField(fieldName);
+      const field = fields.get(fieldName);
+      if (!(field instanceof PDFTextField)) throw new Error("no such text field");
       const widget = field.acroField.getWidgets()[0];
       let size = maxFontSize;
       if (widget) {
@@ -371,7 +437,7 @@ async function fillFormPage(
   // room for it) is plain page content like the baked field values; every
   // form page carries it so any sheet of a multi-page claim can be scanned.
   if (input.selfLinkUrl) {
-    applyQrStamp(tpl.getPage(0), input.selfLinkUrl, helv);
+    applyQrStamp(tpl.getPage(0), input.selfLinkUrl, helv, selfLinkQr);
   }
   // The requestor's click-placed signature (page 0 only; multi-page packets
   // sign on the first form page).
@@ -379,6 +445,61 @@ async function fillFormPage(
     await stampSignatureAt(tpl, tpl.getPage(0), input.requestorSignature.png, input.requestorSignature.placement);
   }
   return tpl;
+}
+
+interface TemplateGeometry {
+  pageW: number;
+  pageH: number;
+  /** First-widget rect + quadding of a named text field; null when absent. */
+  field(name: string): TemplateFieldInfo | null;
+}
+
+export interface TemplateFieldInfo {
+  rect: { x: number; y: number; width: number; height: number };
+  quadding: number;
+}
+
+/**
+ * Parsing the 200 KB form just to read a few rects is most of the cost of
+ * placing a stamp. Weakly keyed on the byte array: loadTemplate hands out one
+ * stable array per bundled form and a fresh one for a configured TEMPLATE_PDF,
+ * so an edited custom form is always re-measured.
+ */
+const geometries = new WeakMap<Uint8Array, Promise<TemplateGeometry>>();
+
+export function templateGeometry(templateBytes: Uint8Array): Promise<TemplateGeometry> {
+  let geometry = geometries.get(templateBytes);
+  if (!geometry) {
+    geometry = readTemplateGeometry(templateBytes);
+    geometries.set(templateBytes, geometry);
+    geometry.catch(() => geometries.delete(templateBytes));
+  }
+  return geometry;
+}
+
+async function readTemplateGeometry(templateBytes: Uint8Array): Promise<TemplateGeometry> {
+  const tpl = await PDFDocument.load(templateBytes, PDF_PARSE);
+  const page = tpl.getPage(0);
+  const infos = new Map<string, TemplateFieldInfo>();
+  try {
+    for (const field of tpl.getForm().getFields()) {
+      if (!(field instanceof PDFTextField) || infos.has(field.getName())) continue;
+      // Per field: one malformed widget must not hide the anchors after it.
+      try {
+        const rect = field.acroField.getWidgets()[0]?.getRectangle();
+        if (rect) infos.set(field.getName(), { rect, quadding: field.acroField.getQuadding() ?? 0 });
+      } catch {
+        // unreadable field — callers use their fallbacks
+      }
+    }
+  } catch {
+    // customized template with an unreadable form — same fallbacks
+  }
+  return {
+    pageW: page.getWidth(),
+    pageH: page.getHeight(),
+    field: (name) => infos.get(name) ?? null,
+  };
 }
 
 /**
@@ -393,18 +514,11 @@ export async function signatureAnchor(
   templateBytes: Uint8Array,
   role: "requestor" | "approver"
 ): Promise<SignaturePlacement> {
-  const tpl = await PDFDocument.load(templateBytes);
-  const page = tpl.getPage(0);
-  const pageW = page.getWidth();
-  const pageH = page.getHeight();
-  const fieldName = role === "requestor" ? "Requestor Name" : "Approver Name";
-  let y = role === "requestor" ? 182 : 129; // template fallbacks (612×792)
-  try {
-    const rect = tpl.getForm().getTextField(fieldName).acroField.getWidgets()[0]?.getRectangle();
-    if (rect) y = rect.y;
-  } catch {
-    // customized template without the field — fall back to the constant
-  }
+  const { pageW, pageH, field } = await templateGeometry(templateBytes);
+  // A customized template may lack the field — fall back to the 612×792 constants.
+  const y =
+    field(role === "requestor" ? "Requestor Name" : "Approver Name")?.rect.y ??
+    (role === "requestor" ? 182 : 129);
   return { page: 0, xRatio: 96 / pageW, yRatio: y / pageH, widthRatio: 144 / pageW };
 }
 
@@ -418,22 +532,15 @@ export async function fieldAnchor(
   templateBytes: Uint8Array,
   fieldName: string
 ): Promise<FieldAnchor | null> {
-  const tpl = await PDFDocument.load(templateBytes);
-  const page = tpl.getPage(0);
-  const pageW = page.getWidth();
-  const pageH = page.getHeight();
-  try {
-    const rect = tpl.getForm().getTextField(fieldName).acroField.getWidgets()[0]?.getRectangle();
-    if (!rect) return null;
-    return {
-      xRatio: rect.x / pageW,
-      yRatio: rect.y / pageH,
-      widthRatio: rect.width / pageW,
-      heightRatio: rect.height / pageH,
-    };
-  } catch {
-    return null;
-  }
+  const { pageW, pageH, field } = await templateGeometry(templateBytes);
+  const rect = field(fieldName)?.rect;
+  if (!rect) return null;
+  return {
+    xRatio: rect.x / pageW,
+    yRatio: rect.y / pageH,
+    widthRatio: rect.width / pageW,
+    heightRatio: rect.height / pageH,
+  };
 }
 
 /**
@@ -475,6 +582,23 @@ export function splitAddress(address: string): [string, string] {
   return [trimmed.slice(0, space), trimmed.slice(space + 1)];
 }
 
+/** Decoded photos are tens of MB each, so bound how many are open at once. */
+const TRANSCODE_BATCH = 4;
+
+/**
+ * pdf-lib embeds only PNG/JPEG; stored receipt images are WebP now — transcode
+ * anything else to JPEG first (dynamic import: sharp is server-only native code).
+ */
+async function embeddableReceipt(receipt: PdfReceipt): Promise<PdfReceipt> {
+  if (["application/pdf", "image/png", "image/jpeg"].includes(receipt.mimeType)) return receipt;
+  const sharp = (await import("sharp")).default;
+  return {
+    ...receipt,
+    data: await sharp(receipt.data).jpeg({ quality: 85 }).toBuffer(),
+    mimeType: "image/jpeg",
+  };
+}
+
 async function appendReceipt(
   doc: PDFDocument,
   helv: PDFFont,
@@ -486,22 +610,14 @@ async function appendReceipt(
   const bytes = receipt.data instanceof Buffer ? new Uint8Array(receipt.data) : receipt.data;
 
   if (receipt.mimeType === "application/pdf") {
-    const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const src = await PDFDocument.load(bytes, { ignoreEncryption: true, ...PDF_PARSE });
     const copied = await doc.copyPages(src, src.getPageIndices());
     for (const p of copied) doc.addPage(p);
     return;
   }
 
-  // pdf-lib embeds only PNG/JPEG; stored receipt images are WebP now — transcode
-  // anything else to JPEG first (dynamic import: sharp is server-only native code).
-  let imageBytes: Uint8Array = bytes;
-  let embedAsPng = receipt.mimeType === "image/png";
-  if (receipt.mimeType !== "image/png" && receipt.mimeType !== "image/jpeg") {
-    const sharp = (await import("sharp")).default;
-    imageBytes = new Uint8Array(await sharp(Buffer.from(bytes)).jpeg({ quality: 85 }).toBuffer());
-    embedAsPng = false;
-  }
-  const image = embedAsPng ? await doc.embedPng(imageBytes) : await doc.embedJpg(imageBytes);
+  const image =
+    receipt.mimeType === "image/png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   const page = doc.addPage([PAGE.width, PAGE.height]);
   const margin = 36;
   const maxW = PAGE.width - margin * 2;

@@ -19,7 +19,12 @@ import { tagUntypedFormXObjects } from "./printsafe";
  * ever read a PDF. Printability beats bytes for a form whose whole purpose is
  * to be printed and signed.
  */
-export const PRINT_SAFE_SAVE = { useObjectStreams: false } as const;
+export const PRINT_SAFE_SAVE = {
+  useObjectStreams: false,
+  // pdf-lib yields through a ≥1 ms timer every 50 objects by default; a packet
+  // has hundreds. Still yields, so a batch print cannot hog the event loop.
+  objectsPerTick: 1000,
+} as const;
 
 /**
  * `doc.save()` with the print-compatibility options above, after the

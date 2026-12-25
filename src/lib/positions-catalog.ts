@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { parseMinistryCode } from "@/lib/ministries";
 import {
   approverEligibility,
   pickSuggestedApprover,
@@ -48,9 +49,6 @@ export interface PositionMember {
 }
 
 type UserLite = {
-  id: string;
-  fullName: string | null;
-  email: string;
   role: string;
   approvalsPaused: boolean;
   signerIdentity: { status: string } | null;
@@ -107,6 +105,38 @@ export async function loadPositionsWithHolders(): Promise<PositionRow[]> {
   }));
 }
 
+/** Positions with holders AND the member directory, for the Positions editor.
+ *  Holders are resolved from the directory instead of re-reading the same users
+ *  (positions are read first, so a holder missing from it was just deleted). */
+export async function loadPositionsAndMembers(): Promise<{
+  positions: PositionRow[];
+  members: PositionMember[];
+}> {
+  const rows = await prisma.position.findMany({
+    orderBy: { sortOrder: "asc" },
+    select: {
+      id: true,
+      name: true,
+      nameZhHans: true,
+      nameZhHant: true,
+      description: true,
+      active: true,
+      sortOrder: true,
+      holders: { orderBy: { order: "asc" }, select: { userId: true, order: true } },
+    },
+  });
+  const members = await loadPositionMembers();
+  const byId = new Map(members.map((m) => [m.userId, m]));
+  const positions = rows.map((p) => ({
+    ...p,
+    holders: p.holders.flatMap(({ userId, order }) => {
+      const m = byId.get(userId);
+      return m ? [{ userId, name: m.name, role: m.role, eligibility: m.eligibility, order }] : [];
+    }),
+  }));
+  return { positions, members };
+}
+
 /** userId → the name set of the first active Position they hold (by catalog
  *  sortOrder). Used to label a member by their custom approval role (Position)
  *  in the approver picker, falling back to the system role when absent. The
@@ -155,23 +185,57 @@ export async function loadPositionMembers(): Promise<PositionMember[]> {
  * categories → default positions → first eligible holder (see
  * pickSuggestedApprover). Returns null — never throws — when nothing routes or
  * the catalog can't be read, so a claim's review screen never depends on it
- * (positions are a convenience, not a gate). Short-circuits before touching the
- * positions tables when no active category even has a default.
+ * (positions are a convenience, not a gate). Runs on every draft review load, so
+ * it reads only the categories this claim uses and the positions they route to,
+ * and short-circuits before touching either when nothing can route.
  */
 export async function resolveSuggestedApprover(claim: {
   userId: string;
   lineItems: { ministry: string; amountCents: number; isExcluded: boolean }[];
 }): Promise<SuggestedApprover | null> {
   try {
+    const lineItems = claim.lineItems
+      .filter((li) => !li.isExcluded)
+      .map((li) => ({ ministry: li.ministry, amountCents: li.amountCents }));
+    const codes = new Set<string>();
+    for (const li of lineItems) {
+      const code = parseMinistryCode(li.ministry);
+      if (code) codes.add(code);
+    }
+    if (codes.size === 0) return null;
+
     const ministries = await prisma.ministry.findMany({
-      where: { active: true },
+      where: { active: true, code: { in: [...codes] } },
       select: { code: true, defaultPositionId: true },
     });
     const categoryDefault = new Map(ministries.map((m) => [m.code, m.defaultPositionId]));
-    if (![...categoryDefault.values()].some((v) => v)) return null;
+    const positionIds = [
+      ...new Set([...categoryDefault.values()].filter((v): v is string => !!v)),
+    ];
+    if (positionIds.length === 0) return null;
 
     const positions = await prisma.position.findMany({
-      include: { holders: { orderBy: { order: "asc" }, select: { userId: true } } },
+      where: { id: { in: positionIds }, active: true },
+      select: {
+        id: true,
+        name: true,
+        nameZhHans: true,
+        nameZhHant: true,
+        active: true,
+        holders: {
+          orderBy: { order: "asc" },
+          select: {
+            userId: true,
+            user: {
+              select: {
+                role: true,
+                approvalsPaused: true,
+                signerIdentity: { select: { status: true } },
+              },
+            },
+          },
+        },
+      },
     });
     const positionMap = new Map<string, PositionForSuggest>(
       positions.map((p) => [
@@ -186,33 +250,12 @@ export async function resolveSuggestedApprover(claim: {
       ])
     );
 
-    const holderIds = [...new Set(positions.flatMap((p) => p.holders.map((h) => h.userId)))];
-    const users = holderIds.length
-      ? await prisma.user.findMany({
-          where: { id: { in: holderIds } },
-          select: {
-            id: true,
-            role: true,
-            approvalsPaused: true,
-            signerIdentity: { select: { status: true } },
-          },
-        })
-      : [];
     const eligibility = new Map<string, ApproverEligibility>(
-      users.map((u) => [
-        u.id,
-        approverEligibility({
-          role: u.role,
-          attested: u.signerIdentity?.status === "attested",
-          approvalsPaused: u.approvalsPaused,
-        }),
-      ])
+      positions.flatMap((p) => p.holders.map((h) => [h.userId, eligibilityOf(h.user)] as const))
     );
 
     return pickSuggestedApprover({
-      lineItems: claim.lineItems
-        .filter((li) => !li.isExcluded)
-        .map((li) => ({ ministry: li.ministry, amountCents: li.amountCents })),
+      lineItems,
       categoryDefault,
       positions: positionMap,
       eligibility,

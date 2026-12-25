@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { planNav, type NavMeasure, type NavPlan } from "@/lib/nav-overflow";
 
@@ -35,7 +35,7 @@ function sameArray(a: string[], b: string[]): boolean {
  * (with labels) in the account menu; there is no separate "More" dropdown. See
  * src/lib/nav-overflow.ts.
  */
-export default function NavTabs({
+function NavTabs({
   links,
   onMenuChange,
 }: {
@@ -124,15 +124,9 @@ export default function NavTabs({
   }
 
   function renderTab(l: NavLink, iconOnly: boolean, measuring: boolean) {
-    return (
-      <Link
-        key={(measuring ? "m:" : "") + l.href}
-        href={l.href}
-        aria-hidden={measuring || undefined}
-        tabIndex={measuring ? -1 : undefined}
-        className={tabClass(!measuring && isActive(l.href), measuring)}
-        {...(measuring ? {} : { "data-testid": navTestId(l.href) })}
-      >
+    const className = tabClass(!measuring && isActive(l.href), measuring);
+    const content = (
+      <>
         <span aria-hidden>{l.icon}</span>
         <span className={iconOnly ? "sr-only" : ""}>{l.label}</span>
         {l.badge ? (
@@ -143,6 +137,20 @@ export default function NavTabs({
             {measuring ? null : <span className="sr-only">{t("pendingWork")}</span>}
           </span>
         ) : null}
+      </>
+    );
+    // The measurement copies only need the box — a real Link would register its
+    // own prefetch observer and handlers for a tab nobody can reach.
+    if (measuring) {
+      return (
+        <span key={`m:${l.href}`} aria-hidden className={className}>
+          {content}
+        </span>
+      );
+    }
+    return (
+      <Link key={l.href} href={l.href} className={className} data-testid={navTestId(l.href)}>
+        {content}
       </Link>
     );
   }
@@ -179,3 +187,5 @@ export default function NavTabs({
     </div>
   );
 }
+
+export default memo(NavTabs);

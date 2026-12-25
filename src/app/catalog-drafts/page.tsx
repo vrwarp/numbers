@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentUserId, signInPath } from "@/auth";
 import CatalogDraftsReview from "@/components/mcp/CatalogDraftsReview";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,9 @@ export default async function CatalogDraftsPage() {
   if (!userId) redirect(signInPath("/catalog-drafts"));
   return (
     <div className="mx-auto max-w-2xl">
-      <CatalogDraftsReview />
+      <ScopedMessages scope="/catalog-drafts">
+        <CatalogDraftsReview />
+      </ScopedMessages>
     </div>
   );
 }

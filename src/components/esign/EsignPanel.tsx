@@ -135,11 +135,14 @@ export default function EsignPanel({
     connect,
     connecting,
     connectError,
-  } = useClaimChain(chainClaim);
+  } = useClaimChain(chainClaim, { env, pdfLinks: false });
 
+  // Drafts and never-submitted claims render nothing here, so they don't ask.
+  const needsEnv = signed || orphanCandidate;
   useEffect(() => {
+    if (!needsEnv) return;
     void loadEnv().then(setEnv).catch(() => {});
-  }, []);
+  }, [needsEnv]);
 
   // "Awaiting approval" should resolve itself on this screen — poll the mirror
   // (and re-verify the chain) while submitted, so the requester learns of the
@@ -569,6 +572,14 @@ export function SubmitDialog({
   useEffect(() => {
     void (async () => {
       setPrepFailed(false);
+      const packetLoad =
+        enrolled && hasSignature
+          ? Promise.all([
+              fetch(`/api/reimbursements/${claim.id}/packet`),
+              fetch(`/api/reimbursements/${claim.id}/sign-anchor`),
+            ])
+          : null;
+      packetLoad?.catch(() => {}); // awaited below, but members may fail first
       try {
         const res = await fetch("/api/esign/members");
         if (!res.ok) throw new Error("members fetch failed");
@@ -594,11 +605,8 @@ export function SubmitDialog({
         ) {
           setApproverUserId(claim.suggestedApproverUserId);
         }
-        if (enrolled && hasSignature) {
-          const [pkt, anc] = await Promise.all([
-            fetch(`/api/reimbursements/${claim.id}/packet`),
-            fetch(`/api/reimbursements/${claim.id}/sign-anchor`),
-          ]);
+        if (packetLoad) {
+          const [pkt, anc] = await packetLoad;
           if (!pkt.ok || !anc.ok) throw new Error("packet/anchor fetch failed");
           setBytes(await pkt.arrayBuffer());
           setAnchor((await anc.json()).anchor as SignaturePlacement);

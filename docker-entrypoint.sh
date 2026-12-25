@@ -25,7 +25,10 @@ if [ -n "$PUID" ] || [ -n "$PGID" ]; then
     useradd -o -u "$PUID" -g "$PGID" -M -s /usr/sbin/nologin numbers
   fi
   # The data volume and Next's runtime cache must be writable by the target user.
-  chown -R "$PUID:$PGID" "$DATA_DIR" /app/.next 2>/dev/null || true
+  # Only touch entries that are wrong: a blanket chown -R rewrites every inode on
+  # the volume (each receipt ever uploaded) on every boot.
+  find "$DATA_DIR" /app/.next \( ! -user "$PUID" -o ! -group "$PGID" \) \
+    -exec chown -h "$PUID:$PGID" {} + 2>/dev/null || true
   RUN_AS="gosu $PUID:$PGID"
   echo "numbers: dropping privileges to uid:gid $PUID:$PGID"
 fi
@@ -38,14 +41,6 @@ $RUN_AS prisma migrate deploy --schema=/app/prisma/schema.prisma
 # image, so it is safe on any CPU and never crashes the boot.
 echo "numbers: build ${BUILD_SHA:-unknown} | built $(cat /app/.build-date 2>/dev/null || echo unknown) | node $(node -v)"
 $RUN_AS node -e "const s=require('sharp'); console.log('numbers: sharp '+s.versions.sharp+' / libvips '+s.versions.vips)" \
-  || echo "numbers: sharp version check failed (binding did not load)"
-
-# Startup banner: name the running build and confirm which sharp/libvips binding
-# is active. The from-source baseline build (this image) reports libvips 8.16.1;
-# a stock prebuilt image would report sharp 0.34.5. Reading versions loads no
-# image, so it is safe on any CPU and never crashes the boot.
-echo "numbers: build ${BUILD_SHA:-unknown} | built $(cat /app/.build-date 2>/dev/null || echo unknown) | node $(node -v)"
-node -e "const s=require('sharp'); console.log('numbers: sharp '+s.versions.sharp+' / libvips '+s.versions.vips)" \
   || echo "numbers: sharp version check failed (binding did not load)"
 
 # NODE_ARGS passes extra flags to node without rebuilding the image. Its one

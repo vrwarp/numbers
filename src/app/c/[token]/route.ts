@@ -37,7 +37,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
       throw new ApiError(404, "Not found", "notFound");
     }
 
-    return new NextResponse(new Uint8Array(pdf), {
+    // A view, not a copy: packets run to several MB.
+    const body = new Uint8Array(pdf.buffer as ArrayBuffer, pdf.byteOffset, pdf.byteLength);
+    return new NextResponse(body, {
       headers: {
         "Content-Type": "application/pdf",
         // Shown in the browser, not downloaded — the scanner just wants to look.

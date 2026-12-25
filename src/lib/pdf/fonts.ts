@@ -23,10 +23,32 @@ import { configValue } from "../config-file";
 
 const CJK_FONT_FILE = path.join("assets", "fonts", "NotoSansCJKtc-Regular.otf");
 
+// One parsed face per byte array: opening the 16 MB file and expanding its
+// ~45k-entry character set costs far more than drawing the handful of glyphs a
+// claim uses. Keyed on the bytes, so it can only ever mirror cachedFontBytes.
+const parsedFonts = new WeakMap<Uint8Array, any>();
+
+function parsedFont(bytes: Uint8Array): any {
+  let font = parsedFonts.get(bytes);
+  if (!font) {
+    font = fontkit.create(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    // fontkit memoizes these on whichever object they are first read from;
+    // touch them here so every document's view (below) inherits them.
+    void font.characterSet;
+    void font.bbox;
+    parsedFonts.set(bytes, font);
+  }
+  return font;
+}
+
 const pdfLibFontkit = {
-  create(bytes: Uint8Array, postscriptName?: string) {
+  create(bytes: Uint8Array) {
     // Bridging two libraries' private font interfaces — typed as any on purpose.
-    const font = fontkit.create(Buffer.from(bytes), postscriptName) as any;
+    // The document gets its own view of the shared parse: decoded tables are
+    // inherited, but glyph objects (which remember the first code point they
+    // were looked up by, and feed the PDF's ToUnicode map) never cross documents.
+    const font = Object.create(parsedFont(bytes)) as any;
+    font._glyphs = {};
     const createSubset = font.createSubset.bind(font);
     font.createSubset = () => {
       const subset = createSubset();
@@ -66,11 +88,22 @@ async function cjkFontBytes(): Promise<Uint8Array> {
   return cachedFontBytes;
 }
 
+const embedded = new WeakMap<PDFDocument, Promise<PDFFont>>();
+
 /**
- * Embed the CJK face into `doc` as a subset. Call at most once per document
- * (generate.ts memoizes) — each call embeds a fresh subset.
+ * The CJK face embedded into `doc` as a subset. Memoized per document, so a
+ * multi-claim document (batch print) carries one subset rather than one per
+ * cover and stamp.
  */
-export async function embedCjkFont(doc: PDFDocument): Promise<PDFFont> {
-  doc.registerFontkit(pdfLibFontkit as unknown as Parameters<PDFDocument["registerFontkit"]>[0]);
-  return doc.embedFont(await cjkFontBytes(), { subset: true });
+export function embedCjkFont(doc: PDFDocument): Promise<PDFFont> {
+  let font = embedded.get(doc);
+  if (!font) {
+    font = (async () => {
+      doc.registerFontkit(pdfLibFontkit as unknown as Parameters<PDFDocument["registerFontkit"]>[0]);
+      return doc.embedFont(await cjkFontBytes(), { subset: true });
+    })();
+    embedded.set(doc, font);
+    font.catch(() => embedded.delete(doc));
+  }
+  return font;
 }

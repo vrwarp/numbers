@@ -13,7 +13,7 @@ import {
   claimYear,
   sha256Hex,
 } from "./content";
-import { enqueueForSweep, draftIdleMs } from "./queue";
+import { enqueueManyForSweep, draftIdleMs, type SweepTarget } from "./queue";
 import { appTimeZone } from "@/lib/config";
 import { indexCacheUpsert, indexCacheRemove, invalidateIndexCache } from "./index-cache";
 import type { EmbeddingKind } from "./types";
@@ -28,6 +28,7 @@ import type { EmbeddingKind } from "./types";
 
 const LEASE_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 8;
+const RECLAIM_EVERY_MS = 60_000;
 
 function pollMs(): number {
   return Number(configValue("EMBEDDING_POLL_MS") ?? 15_000);
@@ -39,6 +40,21 @@ type ReceiptInput = {
   year: number;
   embed: () => Promise<Float32Array>;
 };
+
+/** Page 1 only: a throwing onPage stops the renderer, sparing the up-to-nine
+ *  further 300-DPI pages a cache miss would otherwise rasterize for nothing. */
+async function renderFirstPage(pdf: Buffer): Promise<Buffer | undefined> {
+  let first: Buffer | undefined;
+  try {
+    await renderPdfPreviewPages(pdf, (webp) => {
+      first ??= webp;
+      throw new Error("first page is enough");
+    });
+  } catch (err) {
+    if (!first) throw err;
+  }
+  return first;
+}
 
 async function buildReceiptInput(
   receiptId: string,
@@ -65,8 +81,8 @@ async function buildReceiptInput(
         // Page-1 raster: reuse the preview cache when the route has built it,
         // else render in memory (the WebP goes through the provider's JPEG
         // normalization either way).
-        const page = await readStoredFile(previewPagePath(r.filePath, 1)).catch(
-          async () => (await renderPdfPreviewPages(await readStoredFile(r.filePath))).pages[0]
+        const page = await readStoredFile(previewPagePath(r.filePath, 1)).catch(async () =>
+          renderFirstPage(bytes ?? (await readStoredFile(r.filePath)))
         );
         if (!page) throw new EmbedError("PDF rendered no pages");
         return embedImage(page, prompt, cfg);
@@ -134,18 +150,24 @@ async function writeLog(
     .catch(() => {});
 }
 
+let reclaimedAt = 0;
+
 /** Process one runnable job. Returns false when the queue is idle. */
-async function processOne(): Promise<boolean> {
+export async function processOne(): Promise<boolean> {
   const settings = await embeddingSettings();
   if (!settings?.enabled) return false;
   const cfg = modelConfigOf(settings);
   const now = new Date();
 
-  // Crash recovery: reclaim expired leases.
-  await prisma.embeddingJob.updateMany({
-    where: { status: "running", leaseExpiresAt: { lt: now } },
-    data: { status: "queued", nextAttemptAt: now, leaseExpiresAt: null },
-  });
+  // Crash recovery: reclaim expired leases. A write, so not on every job/poll —
+  // only a dead worker leaves one behind.
+  if (now.getTime() - reclaimedAt >= RECLAIM_EVERY_MS) {
+    await prisma.embeddingJob.updateMany({
+      where: { status: "running", leaseExpiresAt: { lt: now } },
+      data: { status: "queued", nextAttemptAt: now, leaseExpiresAt: null },
+    });
+    reclaimedAt = now.getTime();
+  }
 
   const job = await prisma.embeddingJob.findFirst({
     where: { status: "queued", nextAttemptAt: { lte: now }, model: settings.model },
@@ -185,21 +207,25 @@ async function processOne(): Promise<boolean> {
       select: { sourceSha256: true },
     });
 
-    let vector: Float32Array | null = null;
-    if (existing?.sourceSha256 !== input.fingerprint) {
-      vector = await input.embed(); // ~15 s, NO transaction held
+    const finalizeJob = {
+      where: { id: job.id, status: "running", generation: gen },
+      data: { status: "done", leaseExpiresAt: null, lastError: "" },
+    };
+    if (existing?.sourceSha256 === input.fingerprint) {
+      // Content unchanged: one conditional write, no vector to pair it with.
+      await prisma.embeddingJob.updateMany(finalizeJob);
+      return true;
     }
+    const vector = await input.embed(); // ~15 s, NO transaction held
+    const vectorBytes = new Uint8Array(vector.buffer.slice(vector.byteOffset, vector.byteOffset + vector.byteLength)) as Uint8Array<ArrayBuffer>;
 
     // Finalize — ORDER MATTERS (§5.3): the generation-conditional job update
     // comes FIRST; 0 rows = an enqueue raced us (or the job vanished) → skip
     // the vector write entirely, the follow-up run re-embeds.
     let persisted = false;
     await prisma.$transaction(async (tx) => {
-      const done = await tx.embeddingJob.updateMany({
-        where: { id: job.id, status: "running", generation: gen },
-        data: { status: "done", leaseExpiresAt: null, lastError: "" },
-      });
-      if (done.count === 0 || !vector) return;
+      const done = await tx.embeddingJob.updateMany(finalizeJob);
+      if (done.count === 0) return;
       const target =
         job.kind === "receipt"
           ? await tx.receipt.findUnique({ where: { id: job.targetId }, select: { id: true } })
@@ -217,14 +243,14 @@ async function processOne(): Promise<boolean> {
           year: input.year,
           model: cfg.model,
           dim: vector.length,
-          vector: new Uint8Array(vector.buffer.slice(vector.byteOffset, vector.byteOffset + vector.byteLength)) as Uint8Array<ArrayBuffer>,
+          vector: vectorBytes,
           sourceSha256: input.fingerprint,
         },
         update: {
           userId: input.userId,
           year: input.year,
           dim: vector.length,
-          vector: new Uint8Array(vector.buffer.slice(vector.byteOffset, vector.byteOffset + vector.byteLength)) as Uint8Array<ArrayBuffer>,
+          vector: vectorBytes,
           sourceSha256: input.fingerprint,
         },
       });
@@ -236,7 +262,7 @@ async function processOne(): Promise<boolean> {
     // deliberately kept the old/no vector — mirroring the fresh vector into the
     // cache would serve a value the DB refused, diverging the two until the
     // next full reload (§5.3's "never persist a possibly-stale vector").
-    if (vector && persisted) {
+    if (persisted) {
       indexCacheUpsert(
         {
           kind: job.kind as EmbeddingKind,
@@ -283,10 +309,7 @@ async function processOne(): Promise<boolean> {
             },
       })
       .catch(() => {});
-    const owner = await prisma.embeddingJob
-      .findUnique({ where: { id: job.id }, select: { userId: true } })
-      .catch(() => null);
-    await writeLog(owner?.userId ?? "unknown", cfg.model, label, {
+    await writeLog(job.userId, cfg.model, label, {
       targetKind: job.kind,
       targetId: job.targetId,
     }, Date.now() - t0, message.slice(0, 500));
@@ -337,113 +360,150 @@ export async function runSweep(force = false): Promise<{ enqueued: number }> {
   const settings = await embeddingSettings();
   if (!settings?.enabled) return { enqueued: 0 };
   const model = settings.model;
-  let enqueued = 0;
 
   // GC: wrong-model rows (interrupted model change) + targetless rows/jobs.
-  await prisma.embedding.deleteMany({ where: { model: { not: model } } });
+  const wrongModel = await prisma.embedding.deleteMany({ where: { model: { not: model } } });
   await prisma.embeddingJob.deleteMany({ where: { model: { not: model } } });
-  const [receiptIds, claimIds] = await Promise.all([
-    prisma.receipt.findMany({ select: { id: true } }),
-    prisma.reimbursement.findMany({ select: { id: true } }),
-  ]);
-  const liveReceipts = new Set(receiptIds.map((r) => r.id));
-  const liveClaims = new Set(claimIds.map((c) => c.id));
-  const isOrphan = (r: { kind: string; targetId: string }) =>
-    r.kind === "receipt" ? !liveReceipts.has(r.targetId) : !liveClaims.has(r.targetId);
-  const embRows = await prisma.embedding.findMany({
-    select: { id: true, kind: true, targetId: true },
-  });
-  const embOrphans = embRows.filter(isOrphan).map((r) => r.id);
-  if (embOrphans.length)
-    await prisma.embedding.deleteMany({ where: { id: { in: embOrphans } } });
-  const jobRows = await prisma.embeddingJob.findMany({
-    select: { id: true, kind: true, targetId: true },
-  });
-  const jobOrphans = jobRows.filter(isOrphan).map((r) => r.id);
-  if (jobOrphans.length)
-    await prisma.embeddingJob.deleteMany({ where: { id: { in: jobOrphans } } });
 
+  // Vectors and jobs are read BEFORE their targets: a document uploaded
+  // mid-sweep then has no row here, rather than a row that looks orphaned.
   const embeddings = await prisma.embedding.findMany({
     where: { model },
-    select: { kind: true, targetId: true, sourceSha256: true, year: true },
+    select: { id: true, kind: true, targetId: true, sourceSha256: true, year: true },
   });
+  const jobs = await prisma.embeddingJob.findMany({
+    where: { model },
+    select: {
+      id: true,
+      kind: true,
+      targetId: true,
+      userId: true,
+      status: true,
+      failedSourceSha256: true,
+    },
+  });
+  // Fingerprint columns only (fileSha256 may be "" on pre-feature rows — they
+  // enqueue once; the embed stamps it).
+  const receipts = await prisma.receipt.findMany({
+    select: {
+      id: true,
+      userId: true,
+      fileSha256: true,
+      note: true,
+      merchant: true,
+      extractedSummary: true,
+      purchaseDate: true,
+      createdAt: true,
+    },
+  });
+  const claims = await prisma.reimbursement.findMany({
+    select: {
+      id: true,
+      userId: true,
+      status: true,
+      claimDescription: true,
+      totalCents: true,
+      createdAt: true,
+      submittedAt: true,
+      updatedAt: true,
+      lineItems: {
+        select: {
+          description: true,
+          amountCents: true,
+          ministry: true,
+          event: true,
+          isExcluded: true,
+        },
+      },
+      user: { select: { fullName: true, email: true } },
+      receipts: { include: { receipt: { select: { merchant: true } } } },
+    },
+  });
+
+  const live = new Set([
+    ...receipts.map((r) => `receipt:${r.id}`),
+    ...claims.map((c) => `claim:${c.id}`),
+  ]);
+  const isOrphan = (r: { kind: string; targetId: string }) => !live.has(`${r.kind}:${r.targetId}`);
+  const embOrphans = embeddings.filter(isOrphan).map((r) => r.id);
+  await inChunks(embOrphans, (ids) => prisma.embedding.deleteMany({ where: { id: { in: ids } } }));
+  await inChunks(jobs.filter(isOrphan).map((r) => r.id), (ids) =>
+    prisma.embeddingJob.deleteMany({ where: { id: { in: ids } } })
+  );
+
   const byKey = new Map(embeddings.map((e) => [`${e.kind}:${e.targetId}`, e]));
+  const jobState = new Map(jobs.map((j) => [`${j.kind}:${j.targetId}`, j]));
   // A row whose input is unchanged can still carry a stale year bucket (the
   // upsert only writes year on re-embed): a receipt's fallback year is the
   // upload instant read in the app zone, which is NOT part of its fingerprint,
   // so a TIME_ZONE change moves the bucket without moving the hash. Rewrite
   // the column directly — a plain DB write, no provider call.
-  const reconcileYear = async (kind: EmbeddingKind, targetId: string, year: number) => {
-    await prisma.embedding.updateMany({ where: { kind, targetId, model }, data: { year } });
-  };
-  const jobs = await prisma.embeddingJob.findMany({
-    select: { kind: true, targetId: true, status: true, failedSourceSha256: true },
-  });
-  const jobState = new Map(jobs.map((j) => [`${j.kind}:${j.targetId}`, j]));
-
-  // Receipts: fingerprint from DB columns only (fileSha256 may be "" on
-  // pre-feature rows — they enqueue once; the embed stamps it).
-  const timeZone = appTimeZone();
-  const receipts = await prisma.receipt.findMany();
-  for (const r of receipts) {
-    const fp = receiptFingerprint(r);
-    const k = `receipt:${r.id}`;
-    const existing = jobState.get(k);
-    if (existing?.status === "queued" || existing?.status === "running") continue;
-    if (existing?.status === "failed" && existing.failedSourceSha256 === fp && !force) continue;
+  const movedYears = new Map<number, string[]>();
+  const pending: SweepTarget[] = [];
+  const reconcile = (
+    kind: EmbeddingKind,
+    target: { id: string; userId: string },
+    fp: string,
+    year: number
+  ) => {
+    const k = `${kind}:${target.id}`;
+    const job = jobState.get(k);
+    if (job?.status === "queued" || job?.status === "running") return;
+    if (job?.status === "failed" && job.failedSourceSha256 === fp && !force) return;
     const row = byKey.get(k);
     if (!force && row?.sourceSha256 === fp) {
-      const year = receiptYear(r, timeZone);
-      if (row.year !== year) await reconcileYear("receipt", r.id, year);
-      continue;
+      if (row.year !== year) {
+        const rowIds = movedYears.get(year);
+        if (rowIds) rowIds.push(row.id);
+        else movedYears.set(year, [row.id]);
+      }
+      return;
     }
-    await enqueueForSweep("receipt", r.id, r.userId);
-    enqueued++;
+    pending.push({ kind, targetId: target.id, userId: target.userId, job });
+  };
+
+  const timeZone = appTimeZone();
+  for (const r of receipts) {
+    reconcile("receipt", r, receiptFingerprint(r), receiptYear(r, timeZone));
   }
 
   // Claims: drafts only when idle ≥ the debounce window.
   const idleCutoff = new Date(Date.now() - draftIdleMs());
-  const claims = await prisma.reimbursement.findMany({
-    include: {
-      lineItems: true,
-      user: { select: { fullName: true, email: true } },
-      receipts: { include: { receipt: { select: { merchant: true } } } },
-    },
-  });
   for (const c of claims) {
     if (c.status === "draft" && c.updatedAt > idleCutoff) continue;
-    const fp = sha256Hex(
-      buildClaimComposite(
-        {
-          ownerName: c.user.fullName || c.user.email,
-          claimDescription: c.claimDescription,
-          lineItems: c.lineItems,
-          merchants: c.receipts.map((j) => j.receipt.merchant).filter(Boolean),
-          totalCents: c.totalCents,
-          createdAt: c.createdAt,
-          submittedAt: c.submittedAt,
-        },
-        timeZone
-      )
+    const composite = buildClaimComposite(
+      {
+        ownerName: c.user.fullName || c.user.email,
+        claimDescription: c.claimDescription,
+        lineItems: c.lineItems,
+        merchants: c.receipts.map((j) => j.receipt.merchant).filter(Boolean),
+        totalCents: c.totalCents,
+        createdAt: c.createdAt,
+        submittedAt: c.submittedAt,
+      },
+      timeZone
     );
-    const k = `claim:${c.id}`;
-    const existing = jobState.get(k);
-    if (existing?.status === "queued" || existing?.status === "running") continue;
-    if (existing?.status === "failed" && existing.failedSourceSha256 === fp && !force) continue;
-    const row = byKey.get(k);
-    if (!force && row?.sourceSha256 === fp) {
-      // Belt-and-braces: a claim's year shift always shifts its composite's
-      // MM/YYYY too (→ re-embed above), so this normally never fires.
-      const year = claimYear(c, timeZone);
-      if (row.year !== year) await reconcileYear("claim", c.id, year);
-      continue;
-    }
-    await enqueueForSweep("claim", c.id, c.userId);
-    enqueued++;
+    // Belt-and-braces: a claim's year shift always shifts its composite's
+    // MM/YYYY too (→ re-embed), so its year rewrite normally never fires.
+    reconcile("claim", c, sha256Hex(composite), claimYear(c, timeZone));
   }
 
-  invalidateIndexCache(); // GC may have removed rows
-  return { enqueued };
+  for (const [year, rowIds] of movedYears) {
+    await inChunks(rowIds, (ids) =>
+      prisma.embedding.updateMany({ where: { id: { in: ids } }, data: { year } })
+    );
+  }
+  await enqueueManyForSweep(model, pending);
+
+  // Reload the in-memory index only when stored rows changed under it — a
+  // no-op daily sweep must not make the next search re-read every vector.
+  if (force || wrongModel.count || embOrphans.length || movedYears.size) invalidateIndexCache();
+  return { enqueued: pending.length };
+}
+
+/** Run a bulk write over `ids` in slices under SQLite's bound-variable limit. */
+async function inChunks(ids: string[], write: (slice: string[]) => Promise<unknown>) {
+  for (let i = 0; i < ids.length; i += 500) await write(ids.slice(i, i + 500));
 }
 
 export type EmbeddingWorkerHandle = { stop(): void; kick(): void };
@@ -451,9 +511,14 @@ export type EmbeddingWorkerHandle = { stop(): void; kick(): void };
 export function startEmbeddingWorker(): EmbeddingWorkerHandle {
   let stopped = false;
   let wake: (() => void) | null = null;
+  let kicked = false; // a wake that landed while the loop was busy, not asleep
   let sweptAt = 0;
+  const kick = () => {
+    kicked = true;
+    wake?.();
+  };
 
-  (globalThis as { __embedWake?: () => void }).__embedWake = () => wake?.();
+  (globalThis as { __embedWake?: () => void }).__embedWake = kick;
 
   superviseWorkerLoop("embedding worker", () => stopped, async () => {
     // Give the server a moment to finish booting before the first sweep.
@@ -464,14 +529,19 @@ export function startEmbeddingWorker(): EmbeddingWorkerHandle {
           sweptAt = Date.now();
           await runSweep();
         }
+        kicked = false;
         const didWork = await processOne();
         if (didWork) continue;
       } catch (err) {
         console.error("embedding worker:", err);
       }
+      if (kicked) continue;
       await new Promise<void>((resolve) => {
-        wake = resolve;
-        setTimeout(resolve, pollMs());
+        const timer = setTimeout(resolve, pollMs());
+        wake = () => {
+          clearTimeout(timer);
+          resolve();
+        };
       });
       wake = null;
     }
@@ -482,9 +552,7 @@ export function startEmbeddingWorker(): EmbeddingWorkerHandle {
       stopped = true;
       wake?.();
     },
-    kick() {
-      wake?.();
-    },
+    kick,
   };
 }
 

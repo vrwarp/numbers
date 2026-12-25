@@ -47,17 +47,10 @@ export async function loadChurchContext(): Promise<string | null> {
  */
 export function truncateToBytes(text: string, maxBytes: number): string {
   if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
-  // Walk whole code points, accumulating byte cost until the next one would
-  // overflow. Array spread iterates by code point, so surrogate pairs stay whole.
-  let bytes = 0;
-  let out = "";
-  for (const ch of text) {
-    const chBytes = Buffer.byteLength(ch, "utf8");
-    if (bytes + chBytes > maxBytes) break;
-    bytes += chBytes;
-    out += ch;
-  }
-  return out;
+  // encodeInto stops before a code point that would overflow the buffer, so
+  // multi-byte characters and surrogate pairs stay whole.
+  const { read } = new TextEncoder().encodeInto(text, new Uint8Array(maxBytes));
+  return text.slice(0, read);
 }
 
 /**

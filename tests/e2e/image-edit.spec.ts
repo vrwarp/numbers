@@ -160,8 +160,10 @@ test("upload-time crop happens on-device at full resolution; the original never 
   expect(meta.height).toBeLessThan(1095);
 
   // Only the compressed working file exists server-side — no full-resolution
-  // original, no sidecar (that appears only after a post-upload edit).
-  expect(await storedFilesFor(receiptId)).toEqual([`${receiptId}.webp`]);
+  // original, no sidecar (that appears only after a post-upload edit). The
+  // wall's small rendition of that working file may already be cached beside it.
+  const stored = (await storedFilesFor(receiptId)).filter((f) => !f.includes(".thumb-"));
+  expect(stored).toEqual([`${receiptId}.webp`]);
   expect(
     (await (await page.request.get(`/api/receipts/${receiptId}/edit`)).json()).hasOriginal
   ).toBe(false);

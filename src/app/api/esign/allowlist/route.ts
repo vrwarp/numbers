@@ -30,7 +30,10 @@ export async function PATCH(req: Request) {
     if (typeof body.userId !== "string" || typeof body.allowed !== "boolean") {
       throw new ApiError(400, "userId and allowed are required");
     }
-    const target = await prisma.user.findUnique({ where: { id: body.userId } });
+    const target = await prisma.user.findUnique({
+      where: { id: body.userId },
+      select: { id: true },
+    });
     if (!target) throw new ApiError(404, "Not found");
     await prisma.$transaction([
       prisma.user.update({ where: { id: target.id }, data: { esignAllowed: body.allowed } }),

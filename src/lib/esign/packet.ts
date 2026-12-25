@@ -16,7 +16,9 @@ import type { SignaturePlacement } from "@/lib/esign/placement";
 
 type ClaimForPacket = {
   lineItems: LineItem[];
-  receipts: (ReimbursementReceipt & { receipt: Receipt })[];
+  receipts: (Pick<ReimbursementReceipt, "receiptId"> & {
+    receipt: Pick<Receipt, "filePath" | "mimeType" | "originalName" | "note">;
+  })[];
   user: { fullName: string | null; mailingAddress: string | null; email: string };
 };
 
@@ -29,15 +31,14 @@ export async function buildClaimPdfBytes(
   const activeReceiptIds = new Set(active.map((it) => it.receiptId));
   const includedReceipts = claim.receipts.filter((rr) => activeReceiptIds.has(rr.receiptId));
 
-  const receiptFiles = [];
-  for (const rr of includedReceipts) {
-    receiptFiles.push({
+  const receiptFiles = await Promise.all(
+    includedReceipts.map(async (rr) => ({
       data: await readStoredFile(rr.receipt.filePath),
       mimeType: rr.receipt.mimeType,
       originalName: rr.receipt.originalName,
       note: rr.receipt.note,
-    });
-  }
+    }))
+  );
 
   // The form's date line carries the requestor's calendar day — the app time
   // zone, not the container's (UTC would post-date evening claims).

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useApiErrorMessage } from "@/lib/use-api-error";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { formatCents } from "@/lib/money";
 
 /**
@@ -90,8 +91,9 @@ export default function SearchIndexTab() {
   // and starts an hours-long rebuild, so that save must confirm first.
   const loadedModel = useRef<string | null>(null);
   const [pendingDanger, setPendingDanger] = useState<"modelChange" | "rebuild" | null>(null);
+  const loadedSettings = useRef<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     const res = await fetch("/api/admin/embeddings");
     if (!res.ok) {
       setError(errorMessage(await res.json().catch(() => null), t("loadFailed")));
@@ -99,6 +101,11 @@ export default function SearchIndexTab() {
     }
     const data = (await res.json()) as Status;
     setStatus(data);
+    // A background refresh leaves the form (and any edit in progress) alone
+    // unless the stored settings themselves changed.
+    const settingsJson = JSON.stringify(data.settings);
+    if (background && settingsJson === loadedSettings.current) return;
+    loadedSettings.current = settingsJson;
     if (data.settings) {
       setEndpoint(data.settings.endpoint);
       setModel(data.settings.model);
@@ -114,10 +121,9 @@ export default function SearchIndexTab() {
 
   useEffect(() => {
     void load();
-    // Refresh health every 15 s while the tab is open (rebuild progress).
-    const timer = setInterval(() => void load(), 15000);
-    return () => clearInterval(timer);
   }, [load]);
+  // Refresh health every 15 s while the tab is open and visible (rebuild progress).
+  useAutoRefresh(() => void load(true), { intervalMs: 15_000 });
 
   const call = useCallback(
     async (label: string, url: string, body?: object) => {

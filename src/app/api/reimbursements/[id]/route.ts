@@ -12,6 +12,8 @@ export const runtime = "nodejs";
 
 // Review-screen shape: line items grouped client-side by receipt. The PATCH
 // below returns the same shape so the client can swap its state wholesale.
+// pendingActionsJson is server-side ceremony state no client reads.
+const REVIEW_OMIT = { pendingActionsJson: true };
 const REVIEW_INCLUDE = {
   lineItems: { orderBy: { sortOrder: "asc" as const } },
   receipts: {
@@ -40,6 +42,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
+      omit: REVIEW_OMIT,
       include: REVIEW_INCLUDE,
     });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
@@ -120,6 +123,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
+      omit: REVIEW_OMIT,
       include: REVIEW_INCLUDE,
     });
     return NextResponse.json({ reimbursement });
@@ -131,10 +135,13 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   return handleApi(async () => {
     const userId = await requireUserId();
     const { id } = await ctx.params;
-    const reimbursement = await prisma.reimbursement.findFirst({ where: { id, userId } });
+    const reimbursement = await prisma.reimbursement.findFirst({
+      where: { id, userId },
+      select: { status: true },
+    });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
     if (reimbursement.status !== "draft") throw new ApiError(409, "Only draft claims can be deleted", "onlyDraftDeletable");
-    await prisma.reimbursement.delete({ where: { id } });
+    await prisma.reimbursement.delete({ where: { id }, select: { id: true } });
     await deleteEmbeddingsFor("claim", id);
     return NextResponse.json({ ok: true });
   });

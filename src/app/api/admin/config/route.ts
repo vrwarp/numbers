@@ -3,9 +3,8 @@ import { handleApi, ApiError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin/guard";
 import { prisma } from "@/lib/prisma";
 import {
-  configValue,
-  configFileHas,
   configFilePathPublic,
+  readConfigFile,
   writeConfigValues,
 } from "@/lib/config-file";
 import {
@@ -26,8 +25,10 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     await requireAdmin();
+    // One snapshot of the file: configValue()/configFileHas() stat it per call.
+    const file = readConfigFile();
     const fields = ADMIN_CONFIG_FIELDS.map((f) => {
-      const effective = configValue(f.key);
+      const effective = file[f.key] ?? process.env[f.key];
       return {
         key: f.key,
         group: f.group,
@@ -38,7 +39,7 @@ export async function GET() {
         min: f.min ?? null,
         max: f.max ?? null,
         placeholder: f.placeholder ?? null,
-        fromFile: configFileHas(f.key),
+        fromFile: file[f.key] !== undefined,
         set: !!effective?.trim(),
         // Secrets are never echoed; booleans report on/off; text/number/select
         // return their current value for editing.

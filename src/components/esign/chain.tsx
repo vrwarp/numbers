@@ -99,7 +99,53 @@ export function PacketLink({
   );
 }
 
-export function useClaimChain(claim: ClaimRef | null) {
+/** Blob URLs outlive their release by this long, so a tab the member just
+ *  opened from one still finishes loading it. */
+const URL_REVOKE_DELAY_MS = 60_000;
+/** An env the caller loaded this recently is still "fresh" for one refresh. */
+const ENV_REUSE_MS = 30_000;
+/** Re-offer an unchanged, already-mirrored ledger at most this often. */
+const RECONCILE_REPEAT_MS = 10 * 60_000;
+
+/** Verified packet bytes held under their hash. */
+interface HeldPdf {
+  sha: string;
+  blob: Blob;
+  url: string;
+}
+
+function holdPdf(sha: string, bytes: ArrayBuffer): HeldPdf {
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  return { sha, blob, url: URL.createObjectURL(blob) };
+}
+
+function releasePdf(held: HeldPdf | null) {
+  if (held) setTimeout(() => URL.revokeObjectURL(held.url), URL_REVOKE_DELAY_MS);
+}
+
+/**
+ * True when a reconcile reply says the mirror fully agrees with the thread this
+ * client verified — only then is re-posting the same ledger pointless.
+ */
+export function mirrorSettled(reply: unknown, threadState: string | undefined): boolean {
+  const { status, discrepancies } = (reply ?? {}) as { status?: string; discrepancies?: unknown[] };
+  if (!Array.isArray(discrepancies) || discrepancies.length > 0) return false;
+  if (status === "submitted") return threadState === "open";
+  return (
+    (status === "approved" || status === "rejected" || status === "paid") && status === threadState
+  );
+}
+
+/**
+ * `env`: an env the caller already loaded, reused for the first verification
+ * instead of a second registry round trip. `pdfLinks: false` is for views that
+ * verify but never open a PDF: the packet is still hashed, but the approved
+ * copy is not downloaded and no PDF bytes stay in memory.
+ */
+export function useClaimChain(
+  claim: ClaimRef | null,
+  { env: callerEnv = null, pdfLinks = true }: { env?: EsignEnv | null; pdfLinks?: boolean } = {}
+) {
   const t = useTranslations("Esign");
   const thrown = useThrownErrorMessage();
   const [state, setState] = useState<ChainState | null>(null);
@@ -115,6 +161,30 @@ export function useClaimChain(claim: ClaimRef | null) {
   const [connectError, setConnectError] = useState<string | null>(null);
   const envForConnect = useRef<EsignEnv | null>(null);
 
+  const seenEnv = useRef<EsignEnv | null>(null);
+  const freshEnv = useRef<{ env: EsignEnv; at: number } | null>(null);
+  if (callerEnv && callerEnv !== seenEnv.current) {
+    seenEnv.current = callerEnv;
+    freshEnv.current = { env: callerEnv, at: Date.now() };
+  }
+
+  // Auto-refresh re-verifies every minute; the same bytes must not mint a new
+  // multi-megabyte blob each time.
+  const heldPacket = useRef<HeldPdf | null>(null);
+  const heldApproved = useRef<HeldPdf | null>(null);
+  const reconciled = useRef<{ key: string; at: number } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      releasePdf(heldPacket.current);
+      releasePdf(heldApproved.current);
+      heldPacket.current = null;
+      heldApproved.current = null;
+    };
+  }, []);
+
   // Returns the freshly verified state (null when it couldn't verify) so
   // callers can act on it immediately — React's `state` is stale inside the
   // same closure (e.g. the withdraw pre-check).
@@ -124,7 +194,9 @@ export function useClaimChain(claim: ClaimRef | null) {
     setError(null);
     setErrorKind(null);
     try {
-      const env = await loadEnv();
+      const fresh = freshEnv.current;
+      freshEnv.current = null;
+      const env = fresh && Date.now() - fresh.at < ENV_REUSE_MS ? fresh.env : await loadEnv();
       envForConnect.current = env;
       // Verification reads the ledger backend, which on production Firestore
       // means a Google popup. Don't touch it until this device has a signing
@@ -149,40 +221,66 @@ export function useClaimChain(claim: ClaimRef | null) {
         !!chain.packetSha256 &&
         chain.packetSha256 === claim.packetSha256 &&
         (!submitSha || submitSha === chain.packetSha256);
-      const packetBlob = chain.packetBytes
-        ? new Blob([chain.packetBytes], { type: "application/pdf" })
-        : null;
-      const packetUrl = packetBlob ? URL.createObjectURL(packetBlob) : null;
       // Approved copy: fetch by the hash the signed APPROVE carries and
-      // re-hash the bytes ourselves — shown only when they agree.
-      let approvedPacketUrl: string | null = null;
-      let approvedPacketBlob: Blob | null = null;
+      // re-hash the bytes ourselves — shown only when they agree. Bytes this
+      // hook already verified under that hash are reused as they are.
       const decisionAction = thread?.decision?.action;
       const approvedSha =
-        decisionAction?.t === "APPROVE" ? decisionAction.approvedPacketSha256 : undefined;
-      if (approvedSha) {
+        pdfLinks && decisionAction?.t === "APPROVE"
+          ? decisionAction.approvedPacketSha256
+          : undefined;
+      let approvedBytes: ArrayBuffer | null = null;
+      if (approvedSha && heldApproved.current?.sha !== approvedSha) {
         const copyRes = await fetch(`/api/reimbursements/${claim.id}/packet?sha=${approvedSha}`);
         if (copyRes.ok) {
           const copyBytes = await copyRes.arrayBuffer();
-          if ((await sha256Hex(new Uint8Array(copyBytes))) === approvedSha) {
-            approvedPacketBlob = new Blob([copyBytes], { type: "application/pdf" });
-            approvedPacketUrl = URL.createObjectURL(approvedPacketBlob);
-          }
+          if ((await sha256Hex(new Uint8Array(copyBytes))) === approvedSha) approvedBytes = copyBytes;
         }
+      }
+      // After leaving the screen nothing would ever release a new URL.
+      if (pdfLinks && mounted.current && heldPacket.current?.sha !== chain.packetSha256) {
+        releasePdf(heldPacket.current);
+        heldPacket.current =
+          chain.packetBytes && chain.packetSha256
+            ? holdPdf(chain.packetSha256, chain.packetBytes)
+            : null;
+      }
+      if (mounted.current && approvedSha !== heldApproved.current?.sha) {
+        releasePdf(heldApproved.current);
+        heldApproved.current =
+          approvedSha && approvedBytes ? holdPdf(approvedSha, approvedBytes) : null;
       }
       const next: ChainState = {
         env,
-        chain,
+        chain: pdfLinks ? chain : { ...chain, packetBytes: null },
         thread,
         packetOk,
-        packetUrl,
-        approvedPacketUrl,
-        packetBlob,
-        approvedPacketBlob,
+        packetUrl: heldPacket.current?.url ?? null,
+        approvedPacketUrl: heldApproved.current?.url ?? null,
+        packetBlob: heldPacket.current?.blob ?? null,
+        approvedPacketBlob: heldApproved.current?.blob ?? null,
       };
       setState(next);
       // Opportunistic reconciliation (§5.5): fill mirror gaps we can see.
-      void reconcileClaim(claim.id, chain.claimDocs).catch(() => {});
+      // The server re-verifies the whole ledger for this, so once it has
+      // confirmed it agrees, the same docs are not re-posted on every poll.
+      const reconcileKey = JSON.stringify([
+        claim.id,
+        claim.packetSha256,
+        claim.submitSeq,
+        chain.claimDocs.map((d) => d.eventId),
+        chain.roster.members.map((m) => [m.publicKey, m.revokedAtMs]),
+      ]);
+      const last = reconciled.current;
+      if (last?.key !== reconcileKey || Date.now() - last.at > RECONCILE_REPEAT_MS) {
+        void reconcileClaim(claim.id, chain.claimDocs)
+          .then((reply) => {
+            if (mirrorSettled(reply, thread?.state)) {
+              reconciled.current = { key: reconcileKey, at: Date.now() };
+            }
+          })
+          .catch(() => {});
+      }
       return next;
     } catch (err) {
       // Protocol/audit failures keep their English detail on purpose — this
@@ -193,7 +291,7 @@ export function useClaimChain(claim: ClaimRef | null) {
     } finally {
       setLoading(false);
     }
-  }, [claim?.id, claim?.signatureLedgerId, claim?.signatureLedgerKey, claim?.packetSha256, claim?.submitSeq, claim?.ownerUid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [claim?.id, claim?.signatureLedgerId, claim?.signatureLedgerKey, claim?.packetSha256, claim?.submitSeq, claim?.ownerUid, pdfLinks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const connect = useCallback(async () => {
     const env = envForConnect.current;

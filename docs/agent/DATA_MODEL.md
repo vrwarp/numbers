@@ -273,7 +273,7 @@ the user's own history shown back to them, NOT telemetry, so it never lands in
   display hint; `scopesJson` is the owner-chosen capability subset
   (`receipts:read | claims:read | claims:draft | catalog:read |
   catalog:draft` — never any signing scope). `lastUsedAt` is a fire-and-forget
-  touch (never gates a request); `revokedAt`/`expiresAt` fail verification
+  touch, at most once a minute per token (never gates a request); `revokedAt`/`expiresAt` fail verification
   forever/after. Owner-scoped like everything else; no GET returns the secret.
 - `CatalogDraft`: a proposed edit to church master data (a Ministry, Team, or
   Position) STAGED by an assistant over MCP — because those edits need an

@@ -23,11 +23,14 @@ export const runtime = "nodejs";
  * notifications/settings.ts so the setup wizard can reuse it on a draft.
  */
 
-export async function GET() {
+export async function GET(req: Request) {
   return handleApi(async () => {
     await requireAdmin();
+    // `?scope=skip` for callers that only need the local state: the self-check
+    // is a token mint plus an IAM call to Google.
+    const skipScope = new URL(req.url).searchParams.get("scope") === "skip";
     const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
-    const [queued, failedRecent, lastSent, tokenCount] = await Promise.all([
+    const [queued, failedRecent, lastSent, tokenCount, saScope] = await Promise.all([
       prisma.notificationJob.count({ where: { status: { in: ["queued", "running"] } } }),
       prisma.notificationJob.count({ where: { status: "failed", createdAt: { gte: dayAgo } } }),
       prisma.notificationJob.findFirst({
@@ -36,6 +39,8 @@ export async function GET() {
         select: { createdAt: true },
       }),
       prisma.pushToken.count(),
+      // A live Google round trip — run it beside the reads, not after them.
+      skipScope ? ("unknown" as const) : serviceAccountScopeCheck(),
     ]);
     return NextResponse.json({
       configured: isPushConfigured(),
@@ -47,7 +52,7 @@ export async function GET() {
       // Small-N flooring (§12): token counts identify people at this scale.
       devices: tokenCount < 5 ? null : tokenCount,
       saFingerprint: pushServiceAccountFingerprint(),
-      saScope: await serviceAccountScopeCheck(),
+      saScope,
     });
   });
 }

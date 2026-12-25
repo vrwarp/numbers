@@ -3,12 +3,12 @@ import { PDFDocument } from "pdf-lib";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { appTimeZone, publicBaseUrl, esignRootFingerprint, FORM_ROWS_PER_PAGE } from "@/lib/config";
-import { readStoredFile } from "@/lib/storage";
+import { readStoredFile, storedFileExists } from "@/lib/storage";
 import { claimAccessRole, signedPacketPath } from "@/lib/esign/claim-server";
 import { getRegistry, mirroredRawDocs } from "@/lib/esign/server";
 import { CONSENT_TEXT } from "@/lib/esign/consent";
 import { drawCertificateCover } from "@/lib/esign/certificate";
-import { signatureAnchor } from "@/lib/pdf/generate";
+import { PDF_PARSE, signatureAnchor } from "@/lib/pdf/generate";
 import { loadTemplateBytes } from "@/lib/pdf/loadTemplate";
 import { savePrintable } from "@/lib/pdf/save";
 import {
@@ -50,6 +50,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       throw new ApiError(409, "Claim has no signature ledger on record");
     }
 
+    const [rosterEvents, claimEvents] = await Promise.all([
+      mirroredRawDocs(registry.rosterLedgerId),
+      mirroredRawDocs(claim.signatureLedgerId),
+    ]);
     // Raw verification bundle (offline-checkable, §7.1) — also downloadable
     // alone via ?bundle=1 for scripts/verify-bundle.mjs.
     const bundle = {
@@ -63,16 +67,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         rootPublicKey: registry.rootPublicKey,
       },
       claimLedger: { ledgerId: claim.signatureLedgerId, ledgerKey: claim.signatureLedgerKey },
-      rosterEvents: await mirroredRawDocs(registry.rosterLedgerId),
-      claimEvents: await mirroredRawDocs(claim.signatureLedgerId),
+      rosterEvents,
+      claimEvents,
       consentText: CONSENT_TEXT,
       generatedAtMs: Date.now(),
     };
     if (bundleOnly) return NextResponse.json(bundle);
 
-    const packetBytes = await readStoredFile(
-      signedPacketPath(claim.userId, id, claim.packetSha256)
-    );
     const records = await prisma.signatureRecord.findMany({
       where: { reimbursementId: id, packetSha256: claim.packetSha256 },
       orderBy: { createdAt: "asc" },
@@ -112,17 +113,25 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     // original stays untouched either way. Pre-feature approvals have no
     // archived copy, so the marks are restamped here from the signature
     // record, exactly as before.
-    const deliveryBytes = claim.approvedPacketSha256
+    const originalPath = signedPacketPath(claim.userId, id, claim.packetSha256);
+    // Even when the approved copy is what ships, a missing signed original
+    // means the archive is damaged: never certify over that.
+    if (!(await storedFileExists(originalPath))) throw new ApiError(404, "Packet not found");
+    const approvedBytes = claim.approvedPacketSha256
       ? await readStoredFile(
           signedPacketPath(claim.userId, id, claim.approvedPacketSha256)
-        ).catch(() => packetBytes)
-      : packetBytes;
-    const packet = await PDFDocument.load(new Uint8Array(deliveryBytes), { ignoreEncryption: true });
+        ).catch(() => null)
+      : null;
+    const deliveryBytes = approvedBytes ?? (await readStoredFile(originalPath));
+    const packet = await PDFDocument.load(new Uint8Array(deliveryBytes), {
+      ignoreEncryption: true,
+      ...PDF_PARSE,
+    });
     const pages = await doc.copyPages(packet, packet.getPageIndices());
     for (const p of pages) doc.addPage(p);
 
     const approveRecord = records.find((r) => r.kind === "approve");
-    if (approveRecord && (!claim.approvedPacketSha256 || deliveryBytes === packetBytes)) {
+    if (approveRecord && !approvedBytes) {
       const approverIdentity = await prisma.signerIdentity.findUnique({
         where: { userId: approveRecord.signerUserId },
         select: { signatureImage: true },
@@ -147,7 +156,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     }
 
     const bytes = await savePrintable(doc);
-    return new NextResponse(new Uint8Array(bytes), {
+    return new NextResponse(bytes as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "application/pdf",
         // `inline` so the browser opens the certificate in the viewer (like the

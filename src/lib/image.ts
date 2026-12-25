@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { IMAGE_TARGET_BYTES } from "./config";
 
 export interface CompressedImage {
@@ -21,16 +21,21 @@ export const WEBP_EFFORT = 4;
  * these low nominal qualities stay perfectly legible.
  */
 export async function compressReceiptImage(input: Buffer): Promise<CompressedImage> {
-  const base = sharp(input, { failOn: "truncated" }).rotate().resize({
-    width: 1600,
-    height: 1600,
-    fit: "inside",
-    withoutEnlargement: true,
-  });
+  return encodeWithinBudget(sharp(input, { failOn: "truncated" }).rotate());
+}
+
+/** Cap the source at 1600px, then walk the quality ladder. The pixels are
+ *  decoded and resized ONCE; every rung encodes the same raw buffer. */
+async function encodeWithinBudget(source: Sharp): Promise<CompressedImage> {
+  const { data: pixels, info } = await source
+    .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const raw = { width: info.width, height: info.height, channels: info.channels };
 
   let best: Buffer | null = null;
   for (const quality of WEBP_QUALITY_LADDER) {
-    best = await base.clone().webp({ quality, effort: WEBP_EFFORT }).toBuffer();
+    best = await sharp(pixels, { raw }).webp({ quality, effort: WEBP_EFFORT }).toBuffer();
     if (best.length <= IMAGE_TARGET_BYTES) break;
   }
 
@@ -82,15 +87,16 @@ export async function transformReceiptImage(
   // autoOrient first: the input may be a pristine upload whose EXIF Orientation
   // an explicit rotate(angle) would otherwise ignore — the fractions were drawn
   // on the oriented image the browser showed.
-  // Lossless PNG intermediates: the only lossy re-encode is the final ladder.
-  let working = await sharp(input, { failOn: "truncated" })
+  // Uncompressed intermediate: the only lossy re-encode is the final ladder.
+  const { data: pixels, info } = await sharp(input, { failOn: "truncated" })
     .autoOrient()
     .rotate(transform.rotate)
-    .png()
-    .toBuffer();
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  let working = sharp(pixels, { raw: { width, height, channels } });
 
   if (transform.crop) {
-    const { width = 0, height = 0 } = await sharp(working).metadata();
     const left = Math.min(Math.max(0, Math.round(transform.crop.left * width)), width - 1);
     const top = Math.min(Math.max(0, Math.round(transform.crop.top * height)), height - 1);
     const cropWidth = Math.min(Math.round(transform.crop.width * width), width - left);
@@ -98,11 +104,8 @@ export async function transformReceiptImage(
     if (cropWidth < MIN_CROP_PX || cropHeight < MIN_CROP_PX) {
       throw new ImageTransformError("Crop region is too small to stay legible");
     }
-    working = await sharp(working)
-      .extract({ left, top, width: cropWidth, height: cropHeight })
-      .png()
-      .toBuffer();
+    working = working.extract({ left, top, width: cropWidth, height: cropHeight });
   }
 
-  return compressReceiptImage(working);
+  return encodeWithinBudget(working);
 }

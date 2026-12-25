@@ -29,34 +29,59 @@ function keyFingerprint(key: string): string {
   return `${sha256Hex(key).slice(0, 8)}…${key.slice(-4)}`;
 }
 
+const FAILED_SHOWN = 50;
+
+/** Counts first; the detail reads run only for the states that render them, so
+ *  the tab's 15 s poll of an idle index is two small queries. In particular the
+ *  duration average scans ExtractionLog (no kind index) and only feeds the ETA
+ *  of a non-empty queue. */
 async function queueHealth() {
-  const [byStatus, oldest, indexed, perItem] = await Promise.all([
-    prisma.embeddingJob.groupBy({ by: ["status"], _count: true }),
-    prisma.embeddingJob.findFirst({
-      where: { status: "queued" },
-      orderBy: { createdAt: "asc" },
-      select: { createdAt: true },
-    }),
+  const [groups, indexed] = await Promise.all([
+    prisma.embeddingJob.groupBy({ by: ["status", "priority"], _count: true }),
     prisma.embedding.count(),
-    prisma.extractionLog.aggregate({
-      where: { kind: "embedding", status: "success", prompt: { not: "query" } },
-      _avg: { durationMs: true },
-      _count: true,
-    }),
   ]);
-  const counts = Object.fromEntries(byStatus.map((s) => [s.status, s._count]));
-  const rebuildPending = await prisma.embeddingJob.count({
-    where: { priority: 1, status: { in: ["queued", "running"] } },
-  });
+  const count = (status: string, priority?: number) =>
+    groups
+      .filter((g) => g.status === status && (priority === undefined || g.priority === priority))
+      .reduce((n, g) => n + g._count, 0);
+  const queued = count("queued");
+  const running = count("running");
+  const failed = count("failed");
+  const [oldest, perItem, failedJobs] = await Promise.all([
+    queued > 0
+      ? prisma.embeddingJob.findFirst({
+          where: { status: "queued" },
+          orderBy: { createdAt: "asc" },
+          select: { createdAt: true },
+        })
+      : null,
+    queued + running > 0
+      ? prisma.extractionLog.aggregate({
+          where: { kind: "embedding", status: "success", prompt: { not: "query" } },
+          _avg: { durationMs: true },
+        })
+      : null,
+    failed > 0
+      ? prisma.embeddingJob.findMany({
+          where: { status: "failed" },
+          orderBy: { updatedAt: "desc" },
+          take: FAILED_SHOWN,
+          select: { id: true, kind: true, targetId: true, lastError: true, updatedAt: true },
+        })
+      : [],
+  ]);
   return {
-    queued: counts.queued ?? 0,
-    running: counts.running ?? 0,
-    failed: counts.failed ?? 0,
-    done: counts.done ?? 0,
-    indexed,
-    rebuildPending,
-    oldestQueuedAt: oldest?.createdAt.toISOString() ?? null,
-    avgItemMs: Math.round(perItem._avg.durationMs ?? 15000),
+    queue: {
+      queued,
+      running,
+      failed,
+      done: count("done"),
+      indexed,
+      rebuildPending: count("queued", 1) + count("running", 1),
+      oldestQueuedAt: oldest?.createdAt.toISOString() ?? null,
+      avgItemMs: Math.round(perItem?._avg.durationMs ?? 15000),
+    },
+    failedJobs,
   };
 }
 
@@ -64,12 +89,7 @@ export async function GET() {
   return handleApi(async () => {
     await requireAdmin();
     const s = await embeddingSettings();
-    const failedJobs = await prisma.embeddingJob.findMany({
-      where: { status: "failed" },
-      orderBy: { updatedAt: "desc" },
-      take: 50,
-      select: { id: true, kind: true, targetId: true, lastError: true, updatedAt: true },
-    });
+    const { queue, failedJobs } = await queueHealth();
     return NextResponse.json({
       configured: !!s,
       settings: s
@@ -88,7 +108,7 @@ export async function GET() {
       envDiffers:
         !!s && !!configValue("EMBEDDING_ENDPOINT") &&
         configValue("EMBEDDING_ENDPOINT") !== s.endpoint,
-      queue: await queueHealth(),
+      queue,
       failedJobs,
       defaultQueryPrefix: DEFAULT_QUERY_PREFIX,
     });
@@ -112,6 +132,7 @@ export async function PUT(req: NextRequest) {
     const parsed = PutSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new ApiError(400, "Invalid settings");
     const body = parsed.data;
+    invalidateEmbeddingSettingsCache(); // diff + merge against the stored row
     const current = await embeddingSettings();
 
     const next = {

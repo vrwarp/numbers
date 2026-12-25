@@ -22,7 +22,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const userId = await requireUserId();
     await requireEsignAccess(userId);
     const { id } = await ctx.params;
-    const claim = await prisma.reimbursement.findUnique({ where: { id } });
+    const claim = await prisma.reimbursement.findUnique({
+      where: { id },
+      select: { userId: true, approverUserId: true },
+    });
     if (!claim) throw new ApiError(404, "Claim not found");
     const access = await claimAccessRole(claim, userId);
     const role = access === "owner" ? "requestor" : "approver";

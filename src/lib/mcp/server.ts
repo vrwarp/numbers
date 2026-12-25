@@ -54,8 +54,10 @@ function requireScope(extra: Extra, scope: McpScope): void {
   }
 }
 
+/** Compact on purpose: indentation is pure overhead on the wire and in the
+ *  assistant's context window. */
 function ok(data: unknown): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+  return { content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 
 /** Run a tool body that builds its own CallToolResult (e.g. one carrying an
@@ -100,6 +102,65 @@ const limit = z.number().int().min(1).max(100).optional().describe("Max rows to 
 const offset = z.number().int().min(0).optional().describe("Rows to skip, for paging (use nextOffset).");
 const query = z.string().max(200).optional().describe("Case-sensitive substring filter.");
 
+// The handler is stateless — every request builds a fresh server and registers
+// every tool — so the input schemas are built once here, not per request.
+const listReceiptsInput = z.object({ status: receiptStatus.optional(), query, limit, offset });
+const getReceiptInput = z.object({ receiptId: z.string().min(1).describe("The receipt id.") });
+const listClaimsInput = z.object({ status: claimStatus.optional(), query, limit, offset });
+const getClaimInput = z.object({ claimId: z.string().min(1).describe("The claim id.") });
+const createDraftClaimInput = z.object({
+  receiptIds: z.array(z.string().min(1)).min(1).describe("Receipt ids to build the claim from."),
+});
+const addReceiptsToClaimInput = z.object({
+  claimId: z.string().min(1).describe("The draft claim id."),
+  receiptIds: z.array(z.string().min(1)).min(1).describe("Receipt ids to add."),
+});
+const updateClaimSettingsInput = z.object({
+  claimId: z.string().min(1).describe("The draft claim id."),
+  description: z.string().max(300).optional().describe("One-sentence 'what is this claim for'."),
+  singleMinistry: z.boolean().optional().describe("Whether one ministry applies to the whole claim."),
+  ministry: z.string().max(100).optional().describe("Claim-level ministry (single-ministry mode). Use a ministries 'value'."),
+  event: z.string().max(100).optional().describe("Claim-level event label (single-ministry mode)."),
+});
+const updateLineItemInput = z.object({
+  lineItemId: z.string().min(1).describe("The line item id."),
+  description: z.string().min(1).max(300).optional().describe("Row description."),
+  amount: z.union([z.number(), z.string()]).optional().describe("Row amount in dollars (e.g. 12.34 or '12.34'); may be negative for a net refund."),
+  ministry: z.string().max(100).optional().describe("Ministry for this row. Use a ministries 'value'."),
+  event: z.string().max(100).optional().describe("Event label for this row."),
+  isExcluded: z.boolean().optional().describe("Exclude this row from the claim (or restore it)."),
+});
+const draftCatalogEditInput = z.object({
+  entity: z.enum(["ministry", "team", "position"]).describe("Which catalog to edit."),
+  operation: z
+    .enum(["create", "update", "archive", "delete"])
+    .describe("create; update fields; archive (hide); delete (positions only, permanent)."),
+  targetId: z.string().min(1).optional().describe("Existing row id for update/archive/delete (omit for create)."),
+  name: z.string().max(100).optional().describe("Name (ministry/team/position)."),
+  code: z.string().max(10).optional().describe("Ministry 3-digit account code."),
+  group: z.string().max(100).optional().describe("Ministry chart-of-accounts group label."),
+  description: z.string().max(500).optional().describe("Optional description/guidance."),
+  active: z.boolean().optional().describe("Active state."),
+  codes: z.array(z.string()).max(100).optional().describe("Team's budget-category codes."),
+  nameZhHans: z.string().max(100).optional().describe("Position name (Simplified Chinese)."),
+  nameZhHant: z.string().max(100).optional().describe("Position name (Traditional Chinese)."),
+  note: z.string().max(500).optional().describe("Rationale for the human reviewer."),
+});
+const listCatalogDraftsInput = z.object({
+  entity: z.enum(["ministry", "team", "position"]).optional().describe("Filter by entity."),
+  status: z.enum(["pending", "applied", "discarded"]).optional().describe("Draft status (default pending)."),
+});
+const discardCatalogDraftInput = z.object({ draftId: z.string().min(1).describe("The draft id.") });
+const listFeedbackInput = z.object({
+  status: z.enum(["new", "triaged", "closed"]).optional().describe("Filter by triage status."),
+  limit: z.number().int().min(1).max(100).optional().describe("Max reports (default 25)."),
+});
+const getFeedbackInput = z.object({ reportId: z.string().min(1).describe("The feedback report id.") });
+const setFeedbackStatusInput = z.object({
+  reportId: z.string().min(1).describe("The feedback report id."),
+  status: z.enum(["new", "triaged", "closed"]).describe("The new triage status."),
+});
+
 export function registerMcpTools(server: McpServer): void {
   // --- Reads ---------------------------------------------------------------
 
@@ -109,7 +170,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "List receipts",
       description:
         "List the user's receipts (their 'shoebox'), newest first, with the extracted merchant/date/totals and which claims each is on. Supports status filter, substring query, and paging.",
-      inputSchema: { status: receiptStatus.optional(), query, limit, offset },
+      inputSchema: listReceiptsInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -124,7 +185,7 @@ export function registerMcpTools(server: McpServer): void {
     {
       title: "Get a receipt",
       description: "Fetch one receipt by id with its extracted fields and the claims it is attached to.",
-      inputSchema: { receiptId: z.string().min(1).describe("The receipt id.") },
+      inputSchema: getReceiptInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -140,7 +201,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "List claims",
       description:
         "List the user's reimbursement claims, newest first, with status, total, and line-item/receipt counts. Supports status filter, substring query, and paging. Use to answer 'where is my claim'.",
-      inputSchema: { status: claimStatus.optional(), query, limit, offset },
+      inputSchema: listClaimsInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -156,7 +217,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Get a claim",
       description:
         "Fetch one claim by id with its line items, attached receipts, lifecycle timestamps, and a verification summary (what still blocks the human review gate).",
-      inputSchema: { claimId: z.string().min(1).describe("The claim id.") },
+      inputSchema: getClaimInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -193,9 +254,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Create a draft claim",
       description:
         "Create a new DRAFT reimbursement claim from one or more of the user's receipts (one line item per receipt, using each receipt's already-extracted data). No AI is called — receipts the background worker hasn't read yet come in as blank rows to fill. The claim starts unverified; a human reviews and generates the PDF. Returns the claim plus an approvalUrl to give the user.",
-      inputSchema: {
-        receiptIds: z.array(z.string().min(1)).min(1).describe("Receipt ids to build the claim from."),
-      },
+      inputSchema: createDraftClaimInput,
       annotations: DRAFT_WRITE,
     },
     (args, extra) =>
@@ -214,10 +273,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Add receipts to a draft claim",
       description:
         "Append one or more receipts to an existing DRAFT claim (one line item each, from stored data — no AI call). Fails if the claim is not a draft or a receipt is already on it. Returns the updated claim plus an approvalUrl to give the user.",
-      inputSchema: {
-        claimId: z.string().min(1).describe("The draft claim id."),
-        receiptIds: z.array(z.string().min(1)).min(1).describe("Receipt ids to add."),
-      },
+      inputSchema: addReceiptsToClaimInput,
       annotations: DRAFT_WRITE,
     },
     (args, extra) =>
@@ -236,13 +292,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Update draft claim settings",
       description:
         "Edit a DRAFT claim's description, single-ministry mode, and (in single-ministry mode) the claim-level ministry/event that mirror onto every row. Setting the ministry here un-verifies the affected rows. Returns the updated claim plus an approvalUrl to give the user.",
-      inputSchema: {
-        claimId: z.string().min(1).describe("The draft claim id."),
-        description: z.string().max(300).optional().describe("One-sentence 'what is this claim for'."),
-        singleMinistry: z.boolean().optional().describe("Whether one ministry applies to the whole claim."),
-        ministry: z.string().max(100).optional().describe("Claim-level ministry (single-ministry mode). Use a ministries 'value'."),
-        event: z.string().max(100).optional().describe("Claim-level event label (single-ministry mode)."),
-      },
+      inputSchema: updateClaimSettingsInput,
       annotations: DRAFT_WRITE,
     },
     (args, extra) =>
@@ -265,14 +315,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Update a draft line item",
       description:
         "Edit one line item on a DRAFT claim: description, amount (in dollars), ministry, event, or exclude/include it. Amount and content edits keep the row UNVERIFIED — a human still verifies each row before the claim can generate. This tool cannot verify a row. Returns the updated claim plus an approvalUrl to give the user.",
-      inputSchema: {
-        lineItemId: z.string().min(1).describe("The line item id."),
-        description: z.string().min(1).max(300).optional().describe("Row description."),
-        amount: z.union([z.number(), z.string()]).optional().describe("Row amount in dollars (e.g. 12.34 or '12.34'); may be negative for a net refund."),
-        ministry: z.string().max(100).optional().describe("Ministry for this row. Use a ministries 'value'."),
-        event: z.string().max(100).optional().describe("Event label for this row."),
-        isExcluded: z.boolean().optional().describe("Exclude this row from the claim (or restore it)."),
-      },
+      inputSchema: updateLineItemInput,
       annotations: DRAFT_WRITE,
     },
     (args, extra) =>
@@ -349,22 +392,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Draft a catalog edit",
       description:
         "STAGE an edit to a ministry, team, or position as a pending draft for a human to review and apply on the Proposed Changes page — this applies nothing itself. Requires the manage role for that entity (treasurer/admin for ministries & positions; approver-or-above for teams). Provide only the fields that apply to the entity; membership and holder assignment cannot be drafted here. Returns the staged draft plus an approvalUrl to give the user.",
-      inputSchema: {
-        entity: z.enum(["ministry", "team", "position"]).describe("Which catalog to edit."),
-        operation: z
-          .enum(["create", "update", "archive", "delete"])
-          .describe("create; update fields; archive (hide); delete (positions only, permanent)."),
-        targetId: z.string().min(1).optional().describe("Existing row id for update/archive/delete (omit for create)."),
-        name: z.string().max(100).optional().describe("Name (ministry/team/position)."),
-        code: z.string().max(10).optional().describe("Ministry 3-digit account code."),
-        group: z.string().max(100).optional().describe("Ministry chart-of-accounts group label."),
-        description: z.string().max(500).optional().describe("Optional description/guidance."),
-        active: z.boolean().optional().describe("Active state."),
-        codes: z.array(z.string()).max(100).optional().describe("Team's budget-category codes."),
-        nameZhHans: z.string().max(100).optional().describe("Position name (Simplified Chinese)."),
-        nameZhHant: z.string().max(100).optional().describe("Position name (Traditional Chinese)."),
-        note: z.string().max(500).optional().describe("Rationale for the human reviewer."),
-      },
+      inputSchema: draftCatalogEditInput,
       annotations: DRAFT_WRITE,
     },
     (args, extra) =>
@@ -386,10 +414,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "List catalog-edit drafts",
       description:
         "List pending catalog-edit drafts the account may act on (for entities it manages, plus any it authored). Applying/discarding happens on the Proposed Changes page or via numbers_discard_catalog_draft.",
-      inputSchema: {
-        entity: z.enum(["ministry", "team", "position"]).optional().describe("Filter by entity."),
-        status: z.enum(["pending", "applied", "discarded"]).optional().describe("Draft status (default pending)."),
-      },
+      inputSchema: listCatalogDraftsInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -404,7 +429,7 @@ export function registerMcpTools(server: McpServer): void {
     {
       title: "Discard a catalog-edit draft",
       description: "Discard a pending catalog-edit draft (its author, or a manager of its entity). Does not apply it.",
-      inputSchema: { draftId: z.string().min(1).describe("The draft id.") },
+      inputSchema: discardCatalogDraftInput,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     (args, extra) =>
@@ -425,10 +450,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "List feedback reports",
       description:
         "List user feedback/bug reports for triage, newest first, with category, situation, status (new | triaged | closed), message, route, and reporter. No diagnostics bundle (use numbers_get_feedback). Requires an app-admin role.",
-      inputSchema: {
-        status: z.enum(["new", "triaged", "closed"]).optional().describe("Filter by triage status."),
-        limit: z.number().int().min(1).max(100).optional().describe("Max reports (default 25)."),
-      },
+      inputSchema: listFeedbackInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
@@ -444,14 +466,14 @@ export function registerMcpTools(server: McpServer): void {
       title: "Get a feedback report",
       description:
         "Fetch one feedback report by id with its redacted diagnostics (breadcrumbs = route templates + API {method,status,requestId}, env, recent request-ids, crash stack), build, and user agent. When the reporter attached an opt-in screenshot, it is returned as an image. Requires an app-admin role.",
-      inputSchema: { reportId: z.string().min(1).describe("The feedback report id.") },
+      inputSchema: getFeedbackInput,
       annotations: READ_ONLY,
     },
     (args, extra) =>
       runResult(async () => {
         requireScope(extra, "feedback:read");
         const { report, screenshot } = await mcpGetFeedback(userIdFrom(extra.authInfo), args.reportId);
-        const content: CallToolResult["content"] = [{ type: "text", text: JSON.stringify(report, null, 2) }];
+        const content: CallToolResult["content"] = [{ type: "text", text: JSON.stringify(report) }];
         if (screenshot) content.push({ type: "image", data: screenshot.base64, mimeType: screenshot.mimeType });
         return { content };
       })
@@ -463,10 +485,7 @@ export function registerMcpTools(server: McpServer): void {
       title: "Set a feedback report's status",
       description:
         "Move a feedback report through its triage states: new → triaged → closed. Requires an app-admin role.",
-      inputSchema: {
-        reportId: z.string().min(1).describe("The feedback report id."),
-        status: z.enum(["new", "triaged", "closed"]).describe("The new triage status."),
-      },
+      inputSchema: setFeedbackStatusInput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     (args, extra) =>

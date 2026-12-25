@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { LOCALES, LOCALE_LABELS } from "@/lib/locales";
@@ -296,9 +297,9 @@ export default function ProfileForm() {
           <p className="text-sm text-stone-500">
             {t.rich("teamsBody", {
               link: (chunks) => (
-                <a href="/search?scope=team" className="text-indigo-600 underline">
+                <Link href="/search?scope=team" prefetch={false} className="text-indigo-600 underline">
                   {chunks}
-                </a>
+                </Link>
               ),
             })}
           </p>

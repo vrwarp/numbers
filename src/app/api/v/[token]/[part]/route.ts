@@ -4,7 +4,12 @@ import { handleApi, ApiError } from "@/lib/api";
 import { esignRootFingerprint } from "@/lib/config";
 import { readStoredFile } from "@/lib/storage";
 import { getRegistry, mirroredRawDocs } from "@/lib/esign/server";
-import { claimSummary, SHA256_HEX, signedPacketPath } from "@/lib/esign/claim-server";
+import {
+  claimSummary,
+  claimSummarySelect,
+  SHA256_HEX,
+  signedPacketPath,
+} from "@/lib/esign/claim-server";
 import { keyFingerprint } from "@/lib/esign/canonical";
 
 export const runtime = "nodejs";
@@ -18,21 +23,42 @@ export const runtime = "nodejs";
  * (EsignClaimArchive is the retention pointer). 404 on any miss.
  */
 
-async function resolveToken(token: string) {
+const LEDGER_SELECT = {
+  id: true,
+  userId: true,
+  signatureLedgerId: true,
+  signatureLedgerKey: true,
+  packetSha256: true,
+} as const;
+
+async function resolveToken(token: string, part: string) {
   if (!/^[A-Za-z0-9_-]{20,60}$/.test(token)) throw new ApiError(404, "Not found");
-  const claim = await prisma.reimbursement.findUnique({
-    where: { publicToken: token },
-    include: { lineItems: true, user: { select: { fullName: true, email: true } } },
-  });
+  const where = { publicToken: token };
+  // Only the summary shows the claim's rows; the other parts need just the
+  // pointers.
+  const summary =
+    part === "summary"
+      ? await prisma.reimbursement.findUnique({
+          where,
+          select: {
+            ...claimSummarySelect,
+            ...LEDGER_SELECT,
+            user: { select: { fullName: true, email: true } },
+          },
+        })
+      : null;
+  const claim =
+    part === "summary"
+      ? summary
+      : await prisma.reimbursement.findUnique({ where, select: LEDGER_SELECT });
   if (claim?.signatureLedgerId && claim.signatureLedgerKey) {
     return {
-      claim,
+      claim: summary,
       claimId: claim.id,
       userId: claim.userId,
       ledgerId: claim.signatureLedgerId,
       ledgerKey: claim.signatureLedgerKey,
       packetSha256: claim.packetSha256,
-      submitSeq: claim.submitSeq,
     };
   }
   // Deleted (or reverted-and-deleted) claim: the retention row still serves.
@@ -45,7 +71,6 @@ async function resolveToken(token: string) {
     ledgerId: archive.ledgerId,
     ledgerKey: archive.ledgerKey,
     packetSha256: null,
-    submitSeq: null,
   };
 }
 
@@ -55,20 +80,19 @@ export async function GET(
 ) {
   return handleApi(async () => {
     const { token, part } = await ctx.params;
-    const resolved = await resolveToken(token);
+    const resolved = await resolveToken(token, part);
 
     if (part === "summary") {
+      const { claim } = resolved;
       return NextResponse.json({
         claimId: resolved.claimId,
         ownerUid: resolved.userId,
         ledgerId: resolved.ledgerId,
         ledgerKey: resolved.ledgerKey,
         packetSha256: resolved.packetSha256,
-        submitSeq: resolved.submitSeq,
-        status: resolved.claim?.status ?? "deleted",
-        summary: resolved.claim
-          ? claimSummary(resolved.claim, resolved.claim.user.fullName || resolved.claim.user.email)
-          : null,
+        submitSeq: claim?.submitSeq ?? null,
+        status: claim?.status ?? "deleted",
+        summary: claim ? claimSummary(claim, claim.user.fullName || claim.user.email) : null,
       });
     }
 
@@ -88,10 +112,11 @@ export async function GET(
     if (part === "events") {
       const registry = await getRegistry();
       if (!registry) throw new ApiError(404, "Not found");
-      return NextResponse.json({
-        roster: await mirroredRawDocs(registry.rosterLedgerId),
-        claim: await mirroredRawDocs(resolved.ledgerId),
-      });
+      const [roster, claim] = await Promise.all([
+        mirroredRawDocs(registry.rosterLedgerId),
+        mirroredRawDocs(resolved.ledgerId),
+      ]);
+      return NextResponse.json({ roster, claim });
     }
 
     if (part === "packet") {
@@ -102,7 +127,7 @@ export async function GET(
           throw new ApiError(404, "Not found");
         }
       );
-      return new NextResponse(new Uint8Array(bytes), {
+      return new NextResponse(bytes as Uint8Array<ArrayBuffer>, {
         headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store" },
       });
     }

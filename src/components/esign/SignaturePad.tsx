@@ -182,8 +182,15 @@ export default function SignaturePad({
           onPointerMove={(e) => {
             if (!drawing.current) return;
             const { x, y } = pos(e);
-            strokes.current[strokes.current.length - 1]?.push({ x, y });
+            const stroke = strokes.current[strokes.current.length - 1];
+            const from = stroke?.[stroke.length - 1];
+            if (!from) return;
+            stroke.push({ x, y });
+            // Ink only the new segment: stroking one ever-growing path repaints
+            // the whole signature so far on every pointer event.
             const ctx = ctx2d();
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
             ctx.lineTo(x, y);
             ctx.stroke();
           }}

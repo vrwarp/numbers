@@ -442,7 +442,7 @@ is near-instant rather than next-poll). Per job:
 - Re-check the recipient's master + category switches and role/pause state
   **at send time**; resolve live tokens. **Liveness =
   `max(lastSeenAt, lastSendOkAt)` within 180 d** — a successful send marks
-  `lastSendOkAt`, because glance-only devices (this product's success mode)
+  `lastSendOkAt` (rewritten at most once a day per device), because glance-only devices (this product's success mode)
   never generate an app ping yet are demonstrably healthy; only send errors
   prune, and the window sits near FCM's own ~270 d GC horizon rather than
   starving the best-behaved phones.

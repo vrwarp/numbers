@@ -82,9 +82,15 @@ export function qrMatrix(url: string): boolean[][] {
  * Narrow the note box and draw the QR stamp in the freed slot beside it.
  * Call after form.flatten() so everything lands as plain page content.
  */
-export function applyQrStamp(page: PDFPage, url: string, font: PDFFont): void {
+export function applyQrStamp(
+  page: PDFPage,
+  url: string,
+  font: PDFFont,
+  /** `qrMatrix(url)`, when the caller stamps several pages with one code. */
+  matrix: boolean[][] = qrMatrix(url)
+): void {
   redrawNoteBox(page, font);
-  drawQrModules(page, url);
+  drawQrModules(page, matrix);
 }
 
 /** Paint over the original full-width note box and redraw it narrower. */
@@ -150,8 +156,7 @@ const MODULE_BLEED = 0.05;
  * RIP crawl or give up. Runs + one fill cut both by roughly an order of
  * magnitude; the rasterized result is identical.
  */
-function drawQrModules(page: PDFPage, url: string): void {
-  const matrix = qrMatrix(url);
+function drawQrModules(page: PDFPage, matrix: boolean[][]): void {
   const n = matrix.length;
   const { size, right, centerY } = QR_STAMP;
   const module = size / n;

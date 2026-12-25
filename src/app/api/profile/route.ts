@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
@@ -74,6 +75,8 @@ export async function GET() {
   });
 }
 
+const DUTY_FLAGS = ["approvalsPaused", "financePaused", "adminPaused"] as const;
+
 const PatchSchema = z
   .object({
     fullName: z.string().max(200),
@@ -108,18 +111,27 @@ export async function PATCH(req: NextRequest) {
     const userId = await requireUserId();
     const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) throw new ApiError(400, "Invalid profile update", "invalidProfileUpdate");
-    const before = await prisma.user.findUnique({ where: { id: userId }, select: userSelect });
-    if (!before) throw new ApiError(404, "User not found", "userNotFound");
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: parsed.data,
-      select: userSelect,
-    });
+    // Only the audited duty flags need their old values; plain preference saves
+    // (locale, print/notify toggles, name) go straight to the update.
+    const before = DUTY_FLAGS.some((flag) => parsed.data[flag] !== undefined)
+      ? await prisma.user.findUnique({
+          where: { id: userId },
+          select: { approvalsPaused: true, financePaused: true, adminPaused: true },
+        })
+      : null;
+    const user = await prisma.user
+      .update({ where: { id: userId }, data: parsed.data, select: userSelect })
+      .catch((err: unknown) => {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
+          throw new ApiError(404, "User not found", "userNotFound");
+        }
+        throw err;
+      });
     // Availability changes route other people's work — keep the trail
     // (invariant 7). Plain profile fields stay un-audited as before.
     const changes: Record<string, { from: boolean; to: boolean }> = {};
-    for (const flag of ["approvalsPaused", "financePaused", "adminPaused"] as const) {
-      if (parsed.data[flag] !== undefined && before[flag] !== user[flag]) {
+    for (const flag of DUTY_FLAGS) {
+      if (before && parsed.data[flag] !== undefined && before[flag] !== user[flag]) {
         changes[flag] = { from: before[flag], to: user[flag] };
       }
     }

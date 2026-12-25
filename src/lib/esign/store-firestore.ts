@@ -13,14 +13,26 @@ import { ensureFirebaseAuth, getDb } from "./firebase-client";
 import type { LedgerStore } from "./store";
 import type { RawLedgerEventDoc } from "./types";
 
+/**
+ * Ledgers whose pointer doc is known to exist. Re-creating it is always denied
+ * by the rules (update), and that denied write is a round trip the signer
+ * waits out before the event itself goes up.
+ */
+const pointerKnown = new Set<string>();
+
 export class FirestoreLedgerStore implements LedgerStore {
   async append(ledgerId: string, docIn: Omit<RawLedgerEventDoc, "createdAtMs">): Promise<void> {
     await ensureFirebaseAuth();
     const [db, fs] = [await getDb(), await import("firebase/firestore")];
     // Ledger pointer doc (create-once; ignore failures when it exists).
-    await fs
-      .setDoc(fs.doc(db, "polls", ledgerId), { pollId: ledgerId, createdAt: fs.serverTimestamp() })
-      .catch(() => {});
+    let pointerCode = "";
+    if (!pointerKnown.has(ledgerId)) {
+      await fs
+        .setDoc(fs.doc(db, "polls", ledgerId), { pollId: ledgerId, createdAt: fs.serverTimestamp() })
+        .catch((err: { code?: string } | null) => {
+          pointerCode = err?.code ?? "unknown";
+        });
+    }
     try {
       await fs.setDoc(fs.doc(db, "polls", ledgerId, "events", docIn.eventId), {
         eventId: docIn.eventId,
@@ -28,6 +40,8 @@ export class FirestoreLedgerStore implements LedgerStore {
         encryptedData: docIn.encryptedData,
         iv: docIn.iv,
       });
+      // This account may create here, so a denied pointer write means it exists.
+      if (pointerCode === "" || pointerCode === "permission-denied") pointerKnown.add(ledgerId);
     } catch (err) {
       // The rules deny create-on-existing (update) — a retry of the same
       // derived event id is success, anything else is real.

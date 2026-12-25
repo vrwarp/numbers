@@ -48,6 +48,26 @@ export async function enqueueAnnotationForSweep(receiptId: string, userId: strin
 }
 
 /**
+ * Backfill enqueue for receipts that have no job row yet, in one statement.
+ * The caller sets `createdAt` because the queue drains in that order within a
+ * priority. A live upload can create one of the rows in between, which fails
+ * the whole insert on the unique receiptId; the per-row upsert then handles
+ * that batch.
+ */
+export async function enqueueNewAnnotationsForSweep(
+  rows: { receiptId: string; userId: string; createdAt: Date }[]
+): Promise<void> {
+  try {
+    await prisma.extractionJob.createMany({
+      data: rows.map((r) => ({ ...r, status: "queued", priority: 1 })),
+    });
+    wakeExtractionWorker();
+  } catch {
+    for (const r of rows) await enqueueAnnotationForSweep(r.receiptId, r.userId);
+  }
+}
+
+/**
  * The receipt's annotation was just written by another path — a human
  * transcription (manual entry) or a claim-time inline extraction — so the
  * queued work is moot. Mark the job done and bump generation so a WORKER RUN
@@ -69,9 +89,4 @@ export function completeAnnotationJobs(receiptIds: string[]): void {
       })
       .then(() => undefined)
   );
-}
-
-/** Receipt deleted: remove its job row (the sweep GCs any race survivors). */
-export async function deleteAnnotationJob(receiptId: string): Promise<void> {
-  await prisma.extractionJob.deleteMany({ where: { receiptId } });
 }

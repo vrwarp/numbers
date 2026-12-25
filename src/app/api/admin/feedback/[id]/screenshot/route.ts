@@ -1,7 +1,7 @@
 import { handleApi, ApiError } from "@/lib/api";
 import { requireAdmin } from "@/lib/admin/guard";
 import { feedbackScreenshotPath } from "@/lib/feedback/server";
-import { readFeedbackScreenshot } from "@/lib/feedback/storage";
+import { loadFeedbackScreenshot } from "@/lib/feedback/storage";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     await requireAdmin();
     const { id } = await params;
     const rel = await feedbackScreenshotPath(id);
-    const file = rel ? readFeedbackScreenshot(rel) : null;
+    const file = rel ? await loadFeedbackScreenshot(rel) : null;
     if (!file) throw new ApiError(404, "Not found");
     return new Response(new Uint8Array(file.bytes), {
       headers: { "content-type": file.contentType, "cache-control": "private, no-store" },

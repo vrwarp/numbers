@@ -27,17 +27,17 @@ const PostSchema = z.object({
 
 type DeviceRow = { id: string; label: string; lastSeenAt: Date; current: boolean };
 
-async function deviceList(userId: string, currentTokenId: string | null): Promise<DeviceRow[]> {
+async function deviceList(userId: string, currentToken: string | null): Promise<DeviceRow[]> {
   const rows = await prisma.pushToken.findMany({
     where: { userId },
     orderBy: { lastSeenAt: "desc" },
-    select: { id: true, userAgent: true, lastSeenAt: true },
+    select: { id: true, token: true, userAgent: true, lastSeenAt: true },
   });
   return rows.map((r) => ({
     id: r.id,
     label: r.userAgent,
     lastSeenAt: r.lastSeenAt,
-    current: r.id === currentTokenId,
+    current: r.token === currentToken,
   }));
 }
 
@@ -49,38 +49,42 @@ export async function POST(req: NextRequest) {
     const { token, register, label } = parsed.data;
     const locale = await resolveLocale();
 
-    const existing = await prisma.pushToken.findUnique({ where: { token } });
-    let known = false;
-    let rowId: string | null = null;
+    // The common case — a ping for the caller's own token — is one write.
+    const touched = await prisma.pushToken.updateMany({
+      where: { token, userId },
+      data: { lastSeenAt: new Date(), locale, ...(label ? { userAgent: label } : {}) },
+    });
+    const known = touched.count > 0;
+    let live = known;
 
-    if (existing && existing.userId === userId) {
-      known = true;
-      rowId = existing.id;
-      await prisma.pushToken.update({
-        where: { id: existing.id },
-        data: { lastSeenAt: new Date(), locale, ...(label ? { userAgent: label } : {}) },
+    if (!known && register) {
+      const existing = await prisma.pushToken.findUnique({
+        where: { token },
+        select: { id: true, userAgent: true },
       });
-    } else if (existing && register) {
-      // §8.6: the token follows the signed-in account on explicit
-      // registration; the previous owner's zero-device banner catches the loss.
-      rowId = existing.id;
-      await prisma.pushToken.update({
-        where: { id: existing.id },
-        data: { userId, lastSeenAt: new Date(), locale, userAgent: label ?? existing.userAgent },
-      });
-    } else if (!existing && register) {
-      const created = await prisma.pushToken.create({
-        data: { userId, token, locale, userAgent: label ?? "" },
-      });
-      rowId = created.id;
+      if (existing) {
+        // §8.6: the token follows the signed-in account on explicit
+        // registration; the previous owner's zero-device banner catches the loss.
+        await prisma.pushToken.update({
+          where: { id: existing.id },
+          data: { userId, lastSeenAt: new Date(), locale, userAgent: label ?? existing.userAgent },
+          select: { id: true },
+        });
+      } else {
+        await prisma.pushToken.create({
+          data: { userId, token, locale, userAgent: label ?? "" },
+          select: { id: true },
+        });
+      }
+      live = true;
     }
-    // (!existing && !register) → a ping for a token the server no longer has:
+    // (unknown && !register) → a ping for a token the server no longer has:
     // known stays false, nothing is created — the reconnect chip's signal.
 
-    const devices = await deviceList(userId, rowId);
+    const devices = await deviceList(userId, token);
     return NextResponse.json({
       known,
-      live: rowId !== null,
+      live,
       devices,
     });
   });

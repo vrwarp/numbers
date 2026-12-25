@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
 import { getTranslations } from "next-intl/server";
-import { currentUser } from "@/auth";
 import { isAppAdmin } from "@/lib/config";
 import { canManageMinistries } from "@/lib/ministries-guard";
 import { canManageTeams } from "@/lib/teams-guard";
 import { canViewMembers } from "@/lib/members-guard";
+import type { canManageOrg } from "@/lib/manage-guard";
 
 function CardIcon({ children }: { children: ReactNode } & SVGProps<SVGSVGElement>) {
   return (
@@ -32,10 +32,7 @@ function CardIcon({ children }: { children: ReactNode } & SVGProps<SVGSVGElement
  * src/lib/manage-guard.ts). A server component so the gates run server-side and
  * never ship a card the user can't use.
  */
-export default async function ManageHub() {
-  const user = await currentUser();
-  if (!user) return null; // the /manage route already redirects; belt & suspenders
-
+export default async function ManageHub({ user }: { user: Parameters<typeof canManageOrg>[0] }) {
   const [t, tn] = await Promise.all([getTranslations("Manage"), getTranslations("NavBar")]);
 
   const cards: Array<{

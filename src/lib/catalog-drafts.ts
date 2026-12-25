@@ -142,32 +142,46 @@ const MERGE_FIELDS: Record<CatalogEntity, { scalars: readonly string[]; arrays: 
   position: { scalars: ["name", "nameZhHans", "nameZhHant", "description", "active"], arrays: [] },
 };
 
-/** The target row's mergeable fields right now, or null if it no longer exists. */
+/** The mergeable fields of the given target rows right now, by id; an id that no
+ *  longer exists is absent. One query per entity, however many ids. */
+async function snapshotTargets(
+  entity: CatalogEntity,
+  targetIds: string[]
+): Promise<Map<string, Record<string, unknown>>> {
+  if (targetIds.length === 0) return new Map();
+  const where = { id: { in: targetIds } };
+  if (entity === "ministry") {
+    const rows = await prisma.ministry.findMany({
+      where,
+      select: { id: true, code: true, name: true, group: true, description: true, active: true },
+    });
+    return new Map(rows.map(({ id, ...m }) => [id, m]));
+  }
+  if (entity === "team") {
+    const rows = await prisma.team.findMany({
+      where,
+      select: { id: true, name: true, description: true, active: true, ministries: { select: { code: true } } },
+    });
+    return new Map(
+      rows.map((t) => [
+        t.id,
+        { name: t.name, description: t.description, active: t.active, codes: uniqueCodes(t.ministries.map((x) => x.code)).sort() },
+      ])
+    );
+  }
+  const rows = await prisma.position.findMany({
+    where,
+    select: { id: true, name: true, nameZhHans: true, nameZhHant: true, description: true, active: true },
+  });
+  return new Map(rows.map(({ id, ...p }) => [id, p]));
+}
+
+/** One target row's mergeable fields right now, or null if it no longer exists. */
 async function snapshotTarget(
   entity: CatalogEntity,
   targetId: string
 ): Promise<Record<string, unknown> | null> {
-  if (entity === "ministry") {
-    const m = await prisma.ministry.findUnique({
-      where: { id: targetId },
-      select: { code: true, name: true, group: true, description: true, active: true },
-    });
-    return m ?? null;
-  }
-  if (entity === "team") {
-    const t = await prisma.team.findUnique({
-      where: { id: targetId },
-      select: { name: true, description: true, active: true, ministries: { select: { code: true } } },
-    });
-    return t
-      ? { name: t.name, description: t.description, active: t.active, codes: uniqueCodes(t.ministries.map((x) => x.code)).sort() }
-      : null;
-  }
-  const p = await prisma.position.findUnique({
-    where: { id: targetId },
-    select: { name: true, nameZhHans: true, nameZhHant: true, description: true, active: true },
-  });
-  return p ?? null;
+  return (await snapshotTargets(entity, [targetId])).get(targetId) ?? null;
 }
 
 /** Empty string and null are the same "no value" for catalog text fields (the
@@ -276,18 +290,10 @@ function draftDto(
   };
 }
 
-/** Existence + label of the target row an update/archive/delete points at. */
-async function targetLabel(entity: CatalogEntity, targetId: string): Promise<string | null> {
-  if (entity === "ministry") {
-    const m = await prisma.ministry.findUnique({ where: { id: targetId }, select: { code: true, name: true } });
-    return m ? `${m.code} ${m.name}` : null;
-  }
-  if (entity === "team") {
-    const t = await prisma.team.findUnique({ where: { id: targetId }, select: { name: true } });
-    return t ? t.name : null;
-  }
-  const p = await prisma.position.findUnique({ where: { id: targetId }, select: { name: true } });
-  return p ? p.name : null;
+/** Display label of the target row an update/archive/delete points at. */
+function targetLabel(entity: CatalogEntity, snapshot: Record<string, unknown> | null): string | null {
+  if (!snapshot) return null;
+  return entity === "ministry" ? `${snapshot.code} ${snapshot.name}` : String(snapshot.name);
 }
 
 /** Stage a catalog edit as a pending draft (requires the entity's manage role). */
@@ -330,9 +336,9 @@ export async function createCatalogDraft(userId: string, input: DraftInput) {
  *  authored. */
 export async function listCatalogDrafts(
   userId: string,
-  opts: { status?: string; entity?: CatalogEntity } = {}
+  opts: { status?: string; entity?: CatalogEntity; manageable?: CatalogEntity[] } = {}
 ) {
-  const manageable = await manageableEntities(userId);
+  const manageable = opts.manageable ?? (await manageableEntities(userId));
   const status = opts.status ?? "pending";
   const rows = await prisma.catalogDraft.findMany({
     where: {
@@ -343,25 +349,31 @@ export async function listCatalogDrafts(
     orderBy: { createdAt: "desc" },
     include: { user: { select: { fullName: true, email: true } } },
   });
-  return Promise.all(
-    rows.map(async (d) => {
-      const ent = d.entity as CatalogEntity;
-      const dto = draftDto(d, d.targetId ? await targetLabel(ent, d.targetId) : null);
-      // Drift vs the live row, so the review page can show current-vs-proposed
-      // and flag conflicts/staleness BEFORE someone clicks Apply. Create drafts
-      // have no ancestor to drift from.
-      if (d.operation === "create" || !d.targetId) return { ...dto, drift: null };
-      const current = await snapshotTarget(ent, d.targetId);
-      const merge = threeWayMerge(
-        ent,
-        d.operation as CatalogOperation,
-        safeParse(d.baseJson) as Record<string, unknown>,
-        current,
-        safeParse(d.proposedJson) as Record<string, unknown>
-      );
-      return { ...dto, drift: { targetGone: merge.targetGone, conflicts: merge.conflicts, current } };
-    })
+  const targets = new Map(
+    await Promise.all(
+      ENTITIES.map(async (ent) => {
+        const ids = rows.flatMap((d) => (d.entity === ent && d.targetId ? [d.targetId] : []));
+        return [ent, await snapshotTargets(ent, [...new Set(ids)])] as const;
+      })
+    )
   );
+  return rows.map((d) => {
+    const ent = d.entity as CatalogEntity;
+    const current = (d.targetId && targets.get(ent)?.get(d.targetId)) || null;
+    const dto = draftDto(d, targetLabel(ent, current));
+    // Drift vs the live row, so the review page can show current-vs-proposed
+    // and flag conflicts/staleness BEFORE someone clicks Apply. Create drafts
+    // have no ancestor to drift from.
+    if (d.operation === "create" || !d.targetId) return { ...dto, drift: null };
+    const merge = threeWayMerge(
+      ent,
+      d.operation as CatalogOperation,
+      safeParse(d.baseJson) as Record<string, unknown>,
+      current,
+      safeParse(d.proposedJson) as Record<string, unknown>
+    );
+    return { ...dto, drift: { targetGone: merge.targetGone, conflicts: merge.conflicts, current } };
+  });
 }
 
 /** Discard a pending draft (its author, or a manager of its entity). */
@@ -511,9 +523,12 @@ async function mutationWrites(
       writes.push(prisma.team.update({ where: { id: targetId! }, data: teamData(fields) }));
       if (Array.isArray(fields.codes)) {
         writes.push(prisma.teamMinistry.deleteMany({ where: { teamId: targetId! } }));
-        uniqueCodes(fields.codes).forEach((code) =>
-          writes.push(prisma.teamMinistry.create({ data: { teamId: targetId!, code } }))
-        );
+        const codes = uniqueCodes(fields.codes);
+        if (codes.length) {
+          writes.push(
+            prisma.teamMinistry.createMany({ data: codes.map((code) => ({ teamId: targetId!, code })) })
+          );
+        }
       }
     }
     return writes;
