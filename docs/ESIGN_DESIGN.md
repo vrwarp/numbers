@@ -794,6 +794,11 @@ allow create: if isSignedIn()
   must be denied — run it after every rules deploy and in the e2e emulator suite, so
   silent drift (console edits, forgotten deploys) is caught rather than trusted.
   `chaff_pool/current` is never created; `ledger-io` writes no decoys.
+  A **second fork** guards `users/{uid}/account_keys`: an update may keep `activeAmkId`
+  or move it to an id not yet in the keyring, never back to a retired one. charproof's
+  `registerCurrentDevice` reads and then blindly overwrites that document, so without
+  this a registration overlapping a device removal silently undoes the removal.
+  `recoverWithPhrase` retries a refused registration from the new key.
 - **Config**: `ESIGN_ROOT_EMAIL` (bootstrap gate) and optional
   `ESIGN_ROOT_FINGERPRINT` (§4.6), both via `configValue()`. The roster registry lives
   in SQLite, created by the bootstrap route (which requires the root's recovery

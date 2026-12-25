@@ -43,6 +43,14 @@ async function proxy(req: NextRequest, path: string[]): Promise<Response> {
 
   const reqHeaders = new Headers(req.headers);
   reqHeaders.delete("host"); // fetch derives Host from the upstream URL
+  // Our own cookies (the login session above all) must not leave this server;
+  // cookies the Firebase helper set on our origin still go back to it.
+  const cookies = (req.headers.get("cookie") ?? "")
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => c && !c.startsWith("numbers_"));
+  if (cookies.length > 0) reqHeaders.set("cookie", cookies.join("; "));
+  else reqHeaders.delete("cookie");
 
   const res = await fetch(upstream, {
     method: req.method,

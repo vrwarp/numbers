@@ -1,11 +1,12 @@
 rules_version = '2';
 
-// Numbers e-sign Firestore rules — charproof's reference ruleset with ONE
-// hardening fork (docs/ESIGN_DESIGN.md §9.2): event creates must carry the
+// Numbers e-sign Firestore rules — charproof's reference ruleset with TWO
+// hardening forks (docs/ESIGN_DESIGN.md §9.2). First, event creates must carry the
 // exact 4-field document shape with a server-assigned timestamp
 // (`createdAt == request.time`, i.e. serverTimestamp()), denying custom
 // clients the ability to backdate events. Roster replay order and stateAt
-// role timing depend on this. Deploy with:
+// role timing depend on this. Second, a member's account_keys document can never
+// return to a retired master key. Deploy with:
 //
 //   firebase deploy --only firestore:rules
 //
@@ -22,7 +23,14 @@ service cloud.firestore {
 
     // Per-user zero-knowledge key material (charproof keystore) — owner-only.
     match /users/{uid}/{document=**} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+      allow read, create, delete: if isSignedIn() && request.auth.uid == uid;
+      // FORK: removing a device rotates activeAmkId and keeps the old id in the
+      // keyring. charproof's device registration is a blind read-then-overwrite,
+      // so one that overlaps a removal must not switch back and undo it.
+      allow update: if isSignedIn() && request.auth.uid == uid
+        && (document[0] != 'account_keys'
+          || request.resource.data.activeAmkId == resource.data.activeAmkId
+          || !(request.resource.data.activeAmkId in resource.data.keyring));
     }
 
     // Chaff pool: read-only and intentionally never written (no chaff here).

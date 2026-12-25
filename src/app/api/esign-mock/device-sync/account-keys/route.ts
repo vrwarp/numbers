@@ -56,10 +56,21 @@ export async function PUT(req: Request) {
         return NextResponse.json({ created: false });
       }
     }
-    await prisma.esignAccountKeys.upsert({
-      where: { userId },
-      create: { userId, doc },
-      update: { doc, version: { increment: 1 } },
+    await prisma.$transaction(async (tx) => {
+      const row = await tx.esignAccountKeys.findUnique({ where: { userId } });
+      // firestore.rules parity: never switch back to a retired master key.
+      if (row) {
+        const current = JSON.parse(row.doc) as { activeAmkId?: string; keyring?: object };
+        const next = (JSON.parse(doc) as { activeAmkId?: string }).activeAmkId ?? "";
+        if (next !== current.activeAmkId && Object.hasOwn(current.keyring ?? {}, next)) {
+          throw new ApiError(409, "Signing key was rotated — retry");
+        }
+      }
+      await tx.esignAccountKeys.upsert({
+        where: { userId },
+        create: { userId, doc },
+        update: { doc, version: { increment: 1 } },
+      });
     });
     return NextResponse.json({ ok: true });
   });
