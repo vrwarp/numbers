@@ -85,14 +85,14 @@ export async function buildRecoverySheetPdf(input: RecoverySheetInput): Promise<
   y = wordsTop - 12 * rowH - 16;
 
   const lines = [
-    "What this is: the one backup of your electronic-signing identity. On a new",
-    "device, choose “Type my 24-word recovery phrase” and copy the words from",
-    "this sheet, in order.",
+    "This sheet is the only backup of your electronic signing identity. On a new",
+    "device, choose “Type my 24-word recovery phrase” and enter the words from",
+    "this sheet in order.",
     "",
     "Keep it somewhere safe at home (with your other important papers).",
     "Anyone holding this sheet can sign reimbursements as you.",
-    "Nobody can recreate it — not the church, not the app. If it's lost, you'll",
-    "set up signing again and be vouched for again in person.",
+    "Nobody (including the church or the app) can recreate it. If it's lost,",
+    "you'll need to set up signing again and be confirmed in person again.",
   ];
   for (const line of lines) {
     page.drawText(line, { x: margin, y, size: 12, font: line.startsWith("Keep") || line.startsWith("Anyone") ? bold : helv, color: ink });

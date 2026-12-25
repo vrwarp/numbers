@@ -143,7 +143,7 @@ test("unreadable row edits restore the old value and say so", async ({ page }, t
   await amount.blur();
   await expect(amount).toHaveValue("102.10");
   await expect(
-    page.getByText(/^Couldn['’]t read that amount — restored the previous value\.$/)
+    page.getByText(/^Couldn't read that amount\. Restored the previous value\.$/)
   ).toBeVisible();
 
   // Emptied description → restored + its own message.
@@ -154,7 +154,7 @@ test("unreadable row edits restore the old value and say so", async ({ page }, t
   await desc.blur();
   await expect(desc).toHaveValue(original);
   await expect(
-    page.getByText("A description is required — restored the previous text.", { exact: true })
+    page.getByText("A description is required. Restored the previous text.", { exact: true })
   ).toBeVisible();
 });
 
@@ -254,7 +254,7 @@ test("a picked-but-unsaved photo survives a reload via the prepare dialog", asyn
   await expect(page.getByTestId("upload-note")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId("restored-photo-note")).toBeVisible();
   await expect(
-    page.getByText("Recovered from your last visit — this photo hadn't been saved yet.")
+    page.getByText("Recovered from your last visit. This photo hadn't been saved yet.")
   ).toBeVisible();
 
   // Drain the queue so the stash row is cleared for later tests.

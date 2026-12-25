@@ -24,7 +24,7 @@
     "zh-Hant": "machine"
   },
   "Brand.canaryTooltip": {
-    "source": "Canary (pre-release) instance — not the production site.",
+    "source": "Canary (pre-release) instance, not the production site.",
     "context": "Hover tooltip on the canary badge, explaining the instance is a pre-release / non-production deployment.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -371,7 +371,7 @@
     "zh-Hant": "machine"
   },
   "Home.profileNudge": {
-    "source": "Your <link>profile</link> needs a name and mailing address — both are printed on the reimbursement form.",
+    "source": "Your <link>profile</link> needs a name and mailing address. Both are printed on the reimbursement form.",
     "context": "Warning banner on the home page; <link> wraps the word that opens the profile page.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -389,7 +389,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignNudgeNull": {
-    "source": "Sign and submit claims from your phone. You'll sign in with Google again, set up in about two minutes, and then two members (or one approver) confirm it's really you in person — usually at the next service.",
+    "source": "Sign and submit claims from your phone. You'll sign in with Google again, finish setup in about two minutes, and have two members (or one approver) confirm your identity in person, usually at the next service.",
     "context": "Body of the home invitation card. The two-part expectation (2-minute self-serve setup NOW vs in-person confirmation at the NEXT service) is the load-bearing content — keep both parts distinct.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -425,7 +425,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignNudgePaperRepeat": {
-    "source": "The next one can be signed from your phone — set up once.",
+    "source": "Set up signing once to sign your next claim from your phone.",
     "context": "Body of the once-ever re-invitation card (its title is esignNudgePaperRepeatTitle, “Finishing on paper?”).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -449,7 +449,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignDutyNull": {
-    "source": "Set up signing so members can send you claims to approve. Setup is self-service; confirmation happens in person; then an officer switches on your approver duty.",
+    "source": "Set up signing so members can send you claims to approve. After you finish setup and get confirmed in person, an officer turns on your approver duty.",
     "context": "Body of the duty card, capability-forward (what setup ENABLES, never 'members can't…' blame). States the honest three-step chain; the recovery warning is the separate esignDutyRecovery paragraph.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -461,7 +461,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignDutyPending": {
-    "source": "Any officer can confirm you — a single scan of your QR code. After that an officer switches on your approver duty and members can send you claims.",
+    "source": "Any officer can confirm you with one scan of your QR code. After that, an officer turns on your approver duty so members can send you claims.",
     "context": "Body of the pending duty card. 'officer' = executive officer (执行同工/執行同工 per GLOSSARY).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -491,7 +491,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignClosureVouchLine": {
-    "source": "You can also confirm others at church — that's your <b>Vouch</b> tab.",
+    "source": "You can also confirm others at church from the <b>Vouch</b> tab.",
     "context": "Second line of the closure card: recruits the new signer as vouching capacity. QUOTES the Vouch nav tab's label verbatim (QUOTED_IN); <b> bolds the tab name.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -515,7 +515,7 @@
     "zh-Hant": "machine"
   },
   "Home.esignDutyRecovery": {
-    "source": "Don't skip the recovery step — your approver duty can't be switched on without it.",
+    "source": "Don't skip the recovery step. Your approver duty can't be turned on without it.",
     "context": "Second paragraph of the duty card: the one hard warning, separated so the main body stays capability-toned.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -551,7 +551,7 @@
     "zh-Hant": "machine"
   },
   "SignIn.embeddedBody": {
-    "source": "Google sign-in may not work in in-app browsers. If it doesn't, open this page in Safari or Chrome — tap the menu (⋯ or the share icon) and choose “Open in Safari”.",
+    "source": "Google sign-in may not work in in-app browsers. If it doesn't, open this page in Safari or Chrome: tap the menu (⋯ or the share icon) and choose “Open in Safari”.",
     "context": "Body of that warning; ⋯ is the browser's menu glyph — keep it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -569,13 +569,13 @@
     "zh-Hant": "machine"
   },
   "SignIn.notConfigured": {
-    "source": "No sign-in method is configured. Set <code>FIREBASE_API_KEY</code>, <code>FIREBASE_AUTH_DOMAIN</code> and <code>FIREBASE_PROJECT_ID</code> in the environment.",
+    "source": "No sign-in method is configured. Set <code>FIREBASE_API_KEY</code>, <code>FIREBASE_AUTH_DOMAIN</code>, and <code>FIREBASE_PROJECT_ID</code> in the environment.",
     "context": "Operator-facing notice; <code> wraps environment-variable names — never translate them.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "SignIn.devLogin": {
-    "source": "Dev login (test mode)",
+    "source": "Dev sign-in (test mode)",
     "context": "Heading of the passwordless login form that only exists in test mode.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -617,7 +617,7 @@
     "zh-Hant": "machine"
   },
   "Claims.emptyBody": {
-    "source": "Select receipts on the <link>Receipts</link> page and hit “New Claim”.",
+    "source": "Select receipts on the <link>Receipts</link> page and choose “New claim”.",
     "context": "Empty-state body; <link> opens the Shoebox. Quotes the New Claim button — its exact current translation is provided as mustContain and must appear verbatim (test-enforced).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -641,14 +641,26 @@
     "zh-Hant": "machine"
   },
   "Claims.subtitleSetup": {
-    "source": "Draft claims need review; claims marked “Ready to submit” can be printed — or e-signed once you <link>set up signing</link>.",
+    "source": "Draft claims need review; claims marked “Ready to submit” can be printed, or e-signed once you <link>set up signing</link>.",
     "context": "Claims-list subtitle for eligible users who haven't started e-sign setup. <link> → the profile signing card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Claims.subtitlePending": {
-    "source": "Draft claims need review; claims marked “Ready to submit” can be printed — or e-signed after you're <link>confirmed in person</link> at church.",
+    "source": "Draft claims need review; claims marked “Ready to submit” can be printed, or e-signed after you're <link>confirmed in person</link> at church.",
     "context": "Claims-list subtitle while the user's enrollment awaits the in-person vouch. <link> → the QR on the profile signing card.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Claims.allArchived": {
+    "source": "All your claims are archived.",
+    "context": "Claims page: shown in place of the main list when every claim is in the Archived section below.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Claims.archivedSection": {
+    "source": "Archived ({count})",
+    "context": "Claims page: heading of the collapsed section holding claims the user archived after turning in the paper form. count = number of claims.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -707,7 +719,7 @@
     "zh-Hant": "machine"
   },
   "Profile.loadFailed": {
-    "source": "Failed to load profile",
+    "source": "Couldn't load profile.",
     "context": "Error when the profile fetch fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -725,7 +737,7 @@
     "zh-Hant": "machine"
   },
   "Profile.dutiesNote": {
-    "source": "Step back from a duty for a while — while it's off, other members won't see you as an option.",
+    "source": "Pause a duty anytime. While it's off, other members won't see you as an option.",
     "context": "Subtitle under the “My duties” card heading, explaining what switching a duty off does.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -803,7 +815,7 @@
     "zh-Hant": "machine"
   },
   "Profile.teamsBody": {
-    "source": "Team membership lets you view receipts filed under the team’s budget categories. Find them under <link>Search → My teams</link>.",
+    "source": "Team membership lets you view receipts filed under the team's budget categories. Find them under <link>Search → My teams</link>.",
     "context": "Body under the team list: what membership grants; <link> wraps the pointer to the Search page's My-teams scope.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -887,7 +899,7 @@
     "zh-Hant": "machine"
   },
   "ReceiptGrid.annotationReadyTitle": {
-    "source": "Read automatically — you'll verify the details during claim review",
+    "source": "Read automatically. You'll verify the details during claim review.",
     "context": "Tooltip (title attribute) on a receipt card's green '✓ <merchant> · <amount>' line, explaining the AI pre-read the receipt and a human still verifies before filing.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -911,7 +923,7 @@
     "zh-Hant": "machine"
   },
   "PdfPreview.omitted": {
-    "source": "+{omitted, plural, one {# more page not shown — open the PDF receipt to view it.} other {# more pages not shown — open the PDF receipt to view them.}}",
+    "source": "+{omitted, plural, one {# more page not shown. Open the PDF receipt to view it.} other {# more pages not shown. Open the PDF receipt to view them.}}",
     "context": "Truncation note under a long PDF's preview (ICU).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -929,13 +941,13 @@
     "zh-Hant": "machine"
   },
   "Shoebox.intro": {
-    "source": "Add receipts as you go — snap a photo or upload a file. Select some when you're ready to file a claim.",
+    "source": "Add receipts as you go by taking a photo or uploading a file. Select the ones you need when you're ready to file a claim.",
     "context": "Subtitle under the page title.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Shoebox.upload": {
-    "source": "Upload Receipt",
+    "source": "Upload receipt",
     "context": "Primary upload button (opens the file picker; a separate 📷 Take photo button handles the camera). Canonical — the add-receipts dialog copies it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -947,7 +959,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.restoredPhoto": {
-    "source": "Recovered from your last visit — this photo hadn't been saved yet.",
+    "source": "Recovered from your last visit. This photo hadn't been saved yet.",
     "context": "Amber note in the photo prepare dialog when a photo was recovered from an interrupted previous visit (saved locally, not yet uploaded).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -977,13 +989,13 @@
     "zh-Hant": "machine"
   },
   "Shoebox.noteSaveFailed": {
-    "source": "Could not save the description",
+    "source": "Couldn't save the description.",
     "context": "Error when saving a card's description fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Shoebox.deleteConfirm": {
-    "source": "Delete “{name}”? This can’t be undone.",
+    "source": "Delete “{name}”? This can't be undone.",
     "context": "Message in the in-app dialog asking to confirm deleting a receipt; {name} = the receipt's file name.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1025,7 +1037,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.newClaim": {
-    "source": "✨ New Claim",
+    "source": "✨ New claim",
     "context": "THE primary call-to-action; keep the ✨. Claims.emptyBody and Shoebox.step2 quote this wording (minus ✨) — changing it re-drafts them (test-enforced).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1055,7 +1067,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.selectHint": {
-    "source": "Select a receipt first — click a ✓ below",
+    "source": "Select a receipt first: click a ✓ below",
     "context": "Claim-bar guidance after clicking New Claim with nothing selected (wide screens, bar above the grid); '✓' is the literal checkmark circle on each receipt card — keep the character.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1097,7 +1109,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.manualStartFailed": {
-    "source": "Could not start manual entry",
+    "source": "Couldn't start manual entry.",
     "context": "Error when that manual claim can't be created.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1133,7 +1145,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.step2": {
-    "source": "<step>2. Batch.</step> Later, when you're ready, select receipts and hit New Claim.",
+    "source": "<step>2. Batch.</step> Later, when you're ready, select receipts and choose New claim.",
     "context": "Onboarding step 2; <step> wraps the numbered lead word. Quotes the New Claim button — its exact translation is provided as mustContain and must appear verbatim (test-enforced).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1247,7 +1259,7 @@
     "zh-Hant": "machine"
   },
   "Shoebox.step4Esign": {
-    "source": "<step>4. Finish.</step> Print and sign the filled CFCC form — or e-sign it right from your phone.",
+    "source": "<step>4. Finish.</step> Print and sign the filled CFCC form, or e-sign it from your phone.",
     "context": "First-run guide step 4 variant shown ONLY to users inside the e-sign rollout. Outcome-neutral: both endings named, no setup CTA. Others keep Shoebox.step4.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1277,7 +1289,7 @@
     "zh-Hant": "machine"
   },
   "Viewer.previewUnavailable": {
-    "source": "Preview unavailable — use ↗ to open the PDF",
+    "source": "Preview unavailable. Use ↗ to open the PDF.",
     "context": "Empty state when a PDF preview fails; ↗ refers to the open-in-new-tab icon — keep it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1295,7 +1307,7 @@
     "zh-Hant": "machine"
   },
   "Viewer.omitted": {
-    "source": "+{omitted, plural, one {# more page not shown — use ↗ to open the full PDF.} other {# more pages not shown — use ↗ to open the full PDF.}}",
+    "source": "+{omitted, plural, one {# more page not shown. Use ↗ to open the full PDF.} other {# more pages not shown. Use ↗ to open the full PDF.}}",
     "context": "Note when a long PDF is truncated (ICU); ↗ refers to the icon — keep it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1463,7 +1475,7 @@
     "zh-Hant": "machine"
   },
   "ManualEntry.saveFailed": {
-    "source": "Could not save the details",
+    "source": "Couldn't save the details.",
     "context": "Fallback error when saving fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1523,7 +1535,7 @@
     "zh-Hant": "machine"
   },
   "ImageEditor.loadFailed": {
-    "source": "Could not load the receipt image",
+    "source": "Couldn't load the receipt image.",
     "context": "Error when the image can't be loaded into the editor.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1547,7 +1559,7 @@
     "zh-Hant": "machine"
   },
   "Review.loadFailed": {
-    "source": "Failed to load claim",
+    "source": "Couldn't load claim.",
     "context": "Error when the claim fetch fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1601,7 +1613,7 @@
     "zh-Hant": "machine"
   },
   "Review.removeDisabledTitle": {
-    "source": "This is the only receipt — discard the claim instead",
+    "source": "This is the only receipt. Discard the claim instead.",
     "context": "Tooltip of the disabled Remove button when it's the claim's only receipt.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1691,7 +1703,7 @@
     "zh-Hant": "machine"
   },
   "Review.profileIncomplete": {
-    "source": "Your name and mailing address are still missing from your profile — they are printed on the reimbursement form.",
+    "source": "Your name and mailing address are still missing from your profile. Both are printed on the reimbursement form.",
     "context": "Amber banner above the claim action bar; pairs with the 'Add name & address' link (profileIncompleteCta).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1709,19 +1721,19 @@
     "zh-Hant": "machine"
   },
   "Review.amountRestored": {
-    "source": "Couldn't read that amount — restored the previous value.",
+    "source": "Couldn't read that amount. Restored the previous value.",
     "context": "Inline note after an unreadable amount entry was reverted to the stored value.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Review.descriptionRestored": {
-    "source": "A description is required — restored the previous text.",
+    "source": "A description is required. Restored the previous text.",
     "context": "Inline note after an emptied row description was reverted (each row needs a description).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Review.generatedFrozen": {
-    "source": "Generated — rows are frozen.",
+    "source": "Generated. Rows are frozen.",
     "context": "Status line replacing the progress bar once the claim is generated.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1775,13 +1787,13 @@
     "zh-Hant": "reviewed"
   },
   "Review.esignFinishHint": {
-    "source": "Finish this claim — print, or e-sign.",
+    "source": "Finish this claim by printing or e-signing.",
     "context": "One-line hint on the action bar for e-sign users on a single-receipt draft (desktop only), naming the two finish paths.",
     "zh-Hans": "reviewed",
     "zh-Hant": "reviewed"
   },
   "Review.revertConfirm": {
-    "source": "Revert this claim to draft? Only do this if you haven’t turned in the printed form yet. Rows become editable again, and the receipts leave “processed”.",
+    "source": "Revert this claim to draft? Only do this if you haven't turned in the printed form yet. Rows become editable again, and the receipts leave “processed”.",
     "context": "In-app confirmation dialog before reverting. Quotes the 'processed' status word — its exact translation is provided as mustContain and must appear verbatim (test-enforced).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1879,7 +1891,7 @@
     "zh-Hant": "machine"
   },
   "Review.guideEmpty": {
-    "source": "No category matches — you can still type it under “Other…”.",
+    "source": "No category matches. You can still enter it under “Other…”.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -1918,7 +1930,7 @@
     "zh-Hant": "machine"
   },
   "Review.modeSwitchBody": {
-    "source": "Every row will be set to <strong>{value}</strong> — the ministry most rows already use.",
+    "source": "Every row will be set to <strong>{value}</strong>, the ministry most rows already use.",
     "context": "Dialog body; <strong>{value} is the adopted ministry. The ICU '=1' branch is DELIBERATELY EMPTY — the clause about N different ministries only appears when more than one is picked.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1966,7 +1978,7 @@
     "zh-Hant": "machine"
   },
   "Review.descPlaceholder": {
-    "source": "What’s this claim for? e.g. “snacks for the youth retreat”",
+    "source": "What's this claim for? e.g. “snacks for the youth retreat”",
     "context": "Placeholder of the claim-description input; keep the quoted example phrasing.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -1978,7 +1990,7 @@
     "zh-Hant": "machine"
   },
   "Review.suggestTitle": {
-    "source": "Let the AI suggest a ministry & event from your description — you still apply it",
+    "source": "Let the AI suggest a ministry and event from your description. You choose whether to apply it.",
     "context": "Tooltip of the Suggest button: the AI proposes, the human applies.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2026,7 +2038,7 @@
     "zh-Hant": "machine"
   },
   "Review.noConfidentMatch": {
-    "source": "No confident match — pick a ministry below.",
+    "source": "No confident match. Pick a ministry below.",
     "context": "Banner when the AI declines to pick from the chart of accounts.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2074,7 +2086,7 @@
     "zh-Hant": "machine"
   },
   "Review.appliedEveryRow": {
-    "source": "Applied to every row — you still confirm each amount below.",
+    "source": "Applied to every row. You still confirm each amount below.",
     "context": "Fine print under the claim-level controls: values mirror to rows, amounts still need per-row confirmation.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2091,7 +2103,7 @@
     "zh-Hant": "machine"
   },
   "Review.aiSub": {
-    "source": "Describe the claim in a sentence — I’ll pick the budget category & event.",
+    "source": "Describe the claim in a sentence to get a suggested budget category and event.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2102,7 +2114,7 @@
     "zh-Hant": "machine"
   },
   "Review.candidatesLead": {
-    "source": "A few of these could fit — which budget line?",
+    "source": "A few of these could fit. Which budget category?",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2113,7 +2125,7 @@
     "zh-Hant": "machine"
   },
   "Review.somethingElsePlaceholder": {
-    "source": "Add a detail — e.g. “it was VBS, not a retreat”",
+    "source": "Add a detail, e.g. “it was VBS, not a retreat”",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2123,7 +2135,7 @@
     "zh-Hant": "machine"
   },
   "Review.pickManuallyEscape": {
-    "source": "None of these — pick a category below",
+    "source": "None of these; pick a category below",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2151,7 +2163,7 @@
     "zh-Hant": "machine"
   },
   "Review.badgeTitle": {
-    "source": "Ministry applies claim-wide — set it at the top",
+    "source": "Ministry applies to the whole claim. Set it at the top.",
     "context": "Tooltip on a row's ministry badge in single mode: change it at the top.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2241,7 +2253,7 @@
     "zh-Hant": "machine"
   },
   "Review.excludeButton": {
-    "source": "⊘ Don’t claim",
+    "source": "⊘ Don't claim",
     "context": "Row action excluding an item; keep the 🗑.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2252,7 +2264,7 @@
     "zh-Hant": "machine"
   },
   "Review.coachHint": {
-    "source": "One receipt can cover more than one ministry — or include personal items. Use Split on a row to send part of it elsewhere, or leave it off the claim.",
+    "source": "One receipt can cover more than one ministry or include personal items. Use Split on a row to assign part of it elsewhere, or leave it off the claim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2319,7 +2331,7 @@
     "zh-Hant": "machine"
   },
   "Review.splitPortionExcluded": {
-    "source": "Won’t be claimed",
+    "source": "Won't be claimed",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2344,12 +2356,12 @@
     "zh-Hant": "machine"
   },
   "Review.splitForPersonalSub": {
-    "source": "Not reimbursable — kept off the claim.",
+    "source": "Not reimbursable. Kept off the claim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Review.splitModeSwitchNote": {
-    "source": "One ministry is set for the whole claim — assigning a different one here switches it to <strong>multiple ministries</strong>.",
+    "source": "One ministry is set for the whole claim. Assigning a different one here switches it to <strong>multiple ministries</strong>.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2359,7 +2371,7 @@
     "zh-Hant": "machine"
   },
   "Review.splitConfirmExclude": {
-    "source": "Split & don’t claim",
+    "source": "Split & don't claim",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2376,7 +2388,7 @@
     "zh-Hant": "machine"
   },
   "Review.underSignatureFrozen": {
-    "source": "Under signature — packet and rows are frozen.",
+    "source": "Under signature. Packet and rows are frozen.",
     "context": "Note replacing the row toolbar once a claim is submitted for e-signature: the PDF packet and rows can no longer change.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2400,7 +2412,7 @@
     "zh-Hant": "machine"
   },
   "Review.esignSetupHint": {
-    "source": "Finish this claim — print it, or set up signing.",
+    "source": "Finish this claim by printing it, or set up signing.",
     "context": "Desktop gutter hint on the claim action bar for users who haven't set up e-sign; names the button verbatim (“set up signing”).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2418,7 +2430,7 @@
     "zh-Hant": "machine"
   },
   "Review.esignWaitingAria": {
-    "source": "E-signing: waiting for in-person confirmation — details",
+    "source": "Electronic signing: waiting for in-person confirmation (details)",
     "context": "Screen-reader label for the waiting-state button (the visible label alone reads as a status; this adds the action).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2430,7 +2442,7 @@
     "zh-Hant": "machine"
   },
   "Review.esignSetupCalloutNull": {
-    "source": "You'll sign in with Google again, set up in about two minutes, and then two members (or one approver) confirm it's really you in person — usually at the next service.",
+    "source": "You'll sign in with Google again, finish setup in about two minutes, and have two members (or one approver) confirm your identity in person, usually at the next service.",
     "context": "Callout body (not-started state). Same two-part expectation as Home.esignNudgeNull.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2442,7 +2454,7 @@
     "zh-Hant": "machine"
   },
   "Review.esignSetupCalloutPending": {
-    "source": "Show your QR code to two members (or one approver) at church — after that, claims like this can be e-signed.",
+    "source": "Show your QR code to two members (or one approver) at church. After that, you can e-sign claims like this.",
     "context": "Callout body (pending state).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2460,7 +2472,7 @@
     "zh-Hant": "machine"
   },
   "Review.esignSetupCalloutPaper": {
-    "source": "You can still hand this claim in on paper — download the PDF now and print it at church or wherever's easy.",
+    "source": "You can still hand this claim in on paper. Download the PDF now and print it whenever it's convenient.",
     "context": "Paper-reassurance line in the callout. Outcome-worded on purpose (download now, print wherever) — many members have no printer at home.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2474,6 +2486,36 @@
   "Review.esignSetupCalloutQrCta": {
     "source": "Show your QR code",
     "context": "Callout CTA in the pending state → the QR on the profile. Same-value group with NavBar.showYourCode.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archive": {
+    "source": "Archive",
+    "context": "Action-bar button on a printed (generated) claim, beside Revert to draft; a verb: move the finished claim out of the main list. Reversible, deletes nothing. Same term as Claims.archivedSection.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.unarchive": {
+    "source": "Unarchive",
+    "context": "Action-bar button that replaces Review.archive on an archived claim; a verb: put it back in the main claims list.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archivedPill": {
+    "source": "Archived",
+    "context": "One-word pill beside the claim's status pill: the user archived this claim. Same term as Claims.archivedSection.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archivedHint": {
+    "source": "Archived. It stays on file, out of your main claims list.",
+    "context": "Action-bar hint on an archived claim, replaces Review.generatedFrozen: nothing was deleted, it just moved out of the main list.",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Review.archiveFailed": {
+    "source": "Couldn't update the archive setting.",
+    "context": "Fallback error when archiving OR unarchiving a claim fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2526,7 +2568,7 @@
     "zh-Hant": "machine"
   },
   "Esign.withdrawConfirm": {
-    "source": "Withdraw this submission so you can pick a different approver? You can submit again right after from the claim’s E-sign button.",
+    "source": "Withdraw this submission so you can pick a different approver? You can submit again right after from the claim's E-sign button.",
     "context": "in-app confirmation dialog before withdrawing a submission to pick a different approver.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2574,13 +2616,13 @@
     "zh-Hant": "machine"
   },
   "Esign.checkStatusNoChange": {
-    "source": "No changes yet — still waiting for {name}.",
+    "source": "No changes yet. Still waiting for {name}.",
     "context": "Reassuring inline result (not an error) when Check status finds nothing new on a submitted claim; {name} is the approver's display name. Echo the tone of Esign.waitingFor.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.checkStatusNoChangePayment": {
-    "source": "No changes yet — still waiting for payment.",
+    "source": "No changes yet. Still waiting for payment.",
     "context": "Same as checkStatusNoChange but for an approved claim waiting on the treasurer's payment.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2598,7 +2640,7 @@
     "zh-Hant": "machine"
   },
   "Esign.checkStatusFailed": {
-    "source": "Couldn't check status — please try again.",
+    "source": "Couldn't check status. Please try again.",
     "context": "Inline error when the Check status request fails (network). Must not sound like a permissions problem (not 无法查看这张报销单); invite a retry.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2616,7 +2658,7 @@
     "zh-Hant": "machine"
   },
   "Esign.verifyUnavailable": {
-    "source": "Couldn't check right now — connection problem. Please try again later.",
+    "source": "Couldn't check right now because of a connection problem. Please try again later.",
     "context": "Neutral (amber) note when chain verification failed for transport reasons — offline, ledger unreachable. Deliberately NOT the red tamper alert: must read as a connectivity hiccup, not a document problem.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2628,7 +2670,7 @@
     "zh-Hant": "machine"
   },
   "Esign.withdrawRaceRejected": {
-    "source": "{name} already returned this claim, so there is nothing to withdraw.",
+    "source": "{name} already rejected this claim, so there's nothing to withdraw.",
     "context": "Shown when a withdraw attempt lost the race with the approver rejecting; {name} is the approver. 'Returned' = sent back for fixes (退回), matching the rejection flow's wording.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2652,7 +2694,7 @@
     "zh-Hant": "machine"
   },
   "Esign.openApprovedPacketButton": {
-    "source": "🖋️ Open approved packet — with approver's signature",
+    "source": "🖋️ Open approved packet (with approver's signature)",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -2681,7 +2723,7 @@
     "zh-Hant": "machine"
   },
   "Esign.prepFailed": {
-    "source": "Couldn’t load the form — check your connection and try again.",
+    "source": "Couldn't load the form. Check your connection and try again.",
     "context": "Error box in a signing ceremony when loading the PDF/signature anchor failed; paired with the Retry link.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2693,7 +2735,7 @@
     "zh-Hant": "machine"
   },
   "Esign.noEligibleApprovers": {
-    "source": "No approver is available to pick right now. Check with your treasurer — and you can still print this claim and hand it in on paper today.",
+    "source": "No approver is available right now. Check with your treasurer, or print this claim and hand it in on paper today.",
     "context": "Submit-dialog notice when the approver list is empty. Plain register (no roster jargon) and names the recovery: paper still works today.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2759,13 +2801,13 @@
     "zh-Hant": "machine"
   },
   "Esign.ceremonyFailed": {
-    "source": "Ceremony failed",
+    "source": "Signing failed",
     "context": "Fallback error if an approve/reject/paid ceremony fails without a specific message.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.loadFailed": {
-    "source": "Could not load",
+    "source": "Couldn't load.",
     "context": "Fallback error when a list (approvals, finance, vouch) fails to load.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2795,7 +2837,7 @@
     "zh-Hant": "machine"
   },
   "Esign.connectFailed": {
-    "source": "Could not sign in with Google",
+    "source": "Couldn't sign in with Google.",
     "context": "Fallback error when the Google sign-in could not be completed.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -2837,13 +2879,13 @@
     "zh-Hant": "machine"
   },
   "Esign.bannerOk": {
-    "source": "✓ Everything checks out — this is the genuine paperwork, unchanged.",
+    "source": "✓ Everything checks out. This is the genuine, unchanged paperwork.",
     "context": "Reassurance line at the top of the Audit details disclosure (not shown on the main path — a clean chain stays quiet). Written for non-technical members. Keep the leading ✓.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.bannerBad": {
-    "source": "✗ Something doesn't check out. Don't sign — ask the person who sent this (details below for whoever helps you).",
+    "source": "✗ Something doesn't check out. Don't sign. Ask the person who sent this (details below for whoever helps you).",
     "context": "Red alert — the ONLY chain banner shown on the main path, and only when a check fails: tells the member not to sign and to ask for help. Keep the leading ✗.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3058,7 +3100,7 @@
     "zh-Hant": "machine"
   },
   "Esign.signedButNotSynced": {
-    "source": "Your signature was recorded. The page couldn’t refresh the claim’s status — it will catch up on its own. Do not sign again.",
+    "source": "Your signature was recorded, but the page couldn't refresh the claim's status. It will catch up on its own, so don't sign again.",
     "context": "Shown when a ceremony's signature IS committed to the ledger but the status display failed to update; warns against signing again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3076,19 +3118,19 @@
     "zh-Hant": "machine"
   },
   "Esign.hintAffirm": {
-    "source": "Tick the agreement box first.",
+    "source": "Check the agreement box first.",
     "context": "Inline hint under a disabled sign button: the intent-affirmation checkbox is unticked.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.consentGloss": {
-    "source": "In short: you agree that signing in this app counts as your real, legally binding signature — the same as ink on paper. (This is a summary; the binding text is the English document below.)",
+    "source": "In short: you agree that signing in this app counts as your real, legally binding signature, the same as ink on paper. (This is a summary; the binding text is the English document below.)",
     "context": "Plain-language SUMMARY of the legally binding English consent text, shown above it; must say it is only a summary.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.withdrawFailed": {
-    "source": "Could not withdraw the submission — nothing changed. Try again.",
+    "source": "Couldn't withdraw the submission. Nothing changed; please try again.",
     "context": "Error in the withdraw-submission dialog when nothing was withdrawn.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3112,7 +3154,7 @@
     "zh-Hant": "machine"
   },
   "Esign.reviseFailed": {
-    "source": "Could not reopen the claim",
+    "source": "Couldn't reopen the claim.",
     "context": "Error when the reopen-for-editing (revert) call fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3124,7 +3166,7 @@
     "zh-Hant": "machine"
   },
   "Esign.alreadyDecidedNote": {
-    "source": "This claim has already been decided — the list will update in a moment.",
+    "source": "This claim has already been decided. The list will update in a moment.",
     "context": "Amber note in a ceremony when the claim was decided elsewhere while it was open.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3142,19 +3184,19 @@
     "zh-Hant": "machine"
   },
   "Esign.stalledNote": {
-    "source": "Waiting for a signature for {days, plural, one {# day} other {# days}}. Notifications are often missed — phones get muted, batteries die. You can withdraw and pick a different approver at any time.",
+    "source": "Waiting for a signature for {days, plural, one {# day} other {# days}}. Notifications can easily be missed if a phone is muted or out of battery. You can withdraw and pick a different approver anytime.",
     "context": "Amber note on a claim waiting >7 days for a signature. MUST stay de-personalized and charitable (phones mute, batteries die) — never imply the approver is ignoring the owner. ICU plural on {days}.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.notAttestedNull": {
-    "source": "To e-sign, first set up signing on your <link>profile</link> — then two members confirm it's really you in person.",
+    "source": "To e-sign, set up signing on your <link>profile</link>, then have two members confirm your identity in person.",
     "context": "Submit-dialog notice when the user never started setup. Plain register: no roster/vouch jargon; the in-person step is stated up front.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Esign.notAttestedPending": {
-    "source": "Almost there — show your QR code (it's on your <link>profile</link>) to two members or one approver at church. After that you can sign.",
+    "source": "Almost there. Show your QR code on your <link>profile</link> to two members (or one approver) at church. After that, you can sign.",
     "context": "Submit-dialog notice while enrollment awaits the vouch — must NOT tell them to enroll again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3178,7 +3220,7 @@
     "zh-Hant": "machine"
   },
   "Approvals.empty": {
-    "source": "Nothing is waiting for your signature. Owners can withdraw or reassign a request at any time — this is routine.",
+    "source": "Nothing is waiting for your signature. Owners can withdraw or reassign a request anytime.",
     "context": "Empty state of the approvals inbox. CAUSE-NEUTRAL AND NORMALIZING on purpose: with push, a withdrawn request leaves a stale notification, so this copy must read as routine workflow, never 'you were passed over'. Do not imply someone else handled it (approvals are assigned to exactly one person).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3214,7 +3256,7 @@
     "zh-Hant": "machine"
   },
   "Approvals.pausedNotice": {
-    "source": "You've turned off new approval requests. These claims were assigned to you before that — please decide them, or their owners can reassign them.",
+    "source": "You've turned off new approval requests. These claims were assigned to you beforehand. Please decide them, or their owners can reassign them.",
     "context": "Banner atop the approver's inbox when they have paused new requests but still have earlier-assigned claims waiting.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3232,7 +3274,7 @@
     "zh-Hant": "machine"
   },
   "Approvals.rejectConfirmBody": {
-    "source": "Rejecting is final — you won't be able to undo it or approve this claim later. {name} will have to revise and resubmit the claim for a new approval.",
+    "source": "Rejecting is final. You won't be able to undo it or approve this claim later, and {name} will have to revise and resubmit it for a new approval.",
     "context": "Body of the reject-confirmation dialog, warning the approver that rejection cannot be undone or re-approved by them. {name} is the claim owner's name; only the owner can revise and resubmit.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3244,19 +3286,19 @@
     "zh-Hant": "machine"
   },
   "Approvals.openGone": {
-    "source": "That claim isn’t in this list anymore — the owner may have withdrawn or reassigned it, which is routine.",
+    "source": "That claim isn't in this list anymore. The owner may have withdrawn or reassigned it.",
     "context": "Shown when a deep-linked claim is no longer in the approvals list. Cause-neutral like Approvals.empty: withdrawal/reassignment is routine; never imply blame or that another approver took it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Approvals.emptyNotSetUp": {
-    "source": "Claims can't be sent to you yet — <link>set up signing</link> so members can pick you as their approver.",
+    "source": "Claims can't be sent to you yet. <link>Set up signing</link> so members can pick you as their approver.",
     "context": "Approvals inbox empty state for a role-holder who never enrolled (rare transitional state). The one surface where the deficit sentence is allowed — it's their own duty page.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Approvals.emptyPendingVouch": {
-    "source": "Setup done — one in-person confirmation left. <link>Show your QR code</link> at church; after that members can send you claims.",
+    "source": "Setup is done, with one in-person confirmation left. <link>Show your QR code</link> at church so members can send you claims.",
     "context": "Approvals inbox empty state for a role-holder mid-re-enrollment (pending).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3280,7 +3322,7 @@
     "zh-Hant": "machine"
   },
   "Finance.empty": {
-    "source": "Nothing to pay right now — an approved claim may already have been handled by someone else.",
+    "source": "Nothing to pay right now. An approved claim may already have been handled by someone else.",
     "context": "Empty state of the treasurer payment queue. Here 'already handled by someone else' IS accurate (any treasurer may pay) — that phrasing reassures after a stale notification tap.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3358,13 +3400,13 @@
     "zh-Hant": "machine"
   },
   "Finance.openGone": {
-    "source": "That claim isn’t in this list anymore — it may already have been paid.",
+    "source": "That claim isn't in this list anymore. It may already have been paid.",
     "context": "Toast when a deep-linked claim is no longer in the finance queue.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Finance.noCheckNumberNote": {
-    "source": "No check number — that’s fine for non-check payments; add one if a check was written.",
+    "source": "No check number entered. That's fine for non-check payments; add one if you wrote a check.",
     "context": "Small note under the empty check-number field in the mark-paid ceremony: blank is a valid choice.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3406,13 +3448,13 @@
     "zh-Hant": "machine"
   },
   "Identity.loadFailed": {
-    "source": "Could not load signing status",
+    "source": "Couldn't load signing status.",
     "context": "Error when the signing status can't be loaded.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Identity.switchFailed": {
-    "source": "Could not switch",
+    "source": "Couldn't update that setting.",
     "context": "Error when flipping the master switch fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3484,19 +3526,19 @@
     "zh-Hant": "machine"
   },
   "Identity.firestoreUnreachableBody": {
-    "source": "Setup writes to Cloud Firestore, which this Firebase project can't reach yet. Create the database (Native mode) and deploy the security rules, then reload — see the e-signing setup steps in the README.",
+    "source": "Setup writes to Cloud Firestore, which this Firebase project can't reach yet. Create the database (Native mode), deploy the security rules, and reload. See the electronic signing setup steps in the README.",
     "context": "Body of the Firestore-not-ready warning on the e-signing setup card. 'Native mode' is a Firebase console database option; 'README' is the project's setup document — keep both as-is. Points the operator at the one-time Firebase setup.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Identity.notSetUp": {
-    "source": "Electronic signing isn't set up for this church yet — ask your administrator.",
+    "source": "Electronic signing isn't set up for this church yet. Ask your administrator.",
     "context": "Shown to members while the church hasn't set up e-signing.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Identity.enrollIntro": {
-    "source": "Sign and submit claims from your phone — no printing. You'll agree to sign electronically, draw your signature, and then two members (or one approver) confirm it's really you in person — one quick scan.",
+    "source": "Sign and submit claims from your phone instead of printing. You'll agree to sign electronically, draw your signature, and have two members (or one approver) confirm your identity in person with a quick scan.",
     "context": "Intro paragraph on the profile signing card before enrollment — the landing every nudge points at, so it repeats the nudges' vocabulary: members “sign and submit” (never “approve”), and the “(or one approver)” quorum option is stated.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3562,7 +3604,7 @@
     "zh-Hant": "machine"
   },
   "Identity.compareNote": {
-    "source": "— compare against the published value",
+    "source": "(compare against the published value)",
     "context": "Dash-note after the root fingerprint: compare it against the value the church published.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3610,7 +3652,7 @@
     "zh-Hant": "machine"
   },
   "Identity.consentIntro": {
-    "source": "Please read this once — it says your electronic signature counts like an ink one, and that you can always go back to paper.",
+    "source": "Please read this once. It explains that your electronic signature counts like an ink signature, and that you can always go back to paper.",
     "context": "Friendly summary above the legal text: e-signature counts like ink; paper remains possible.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3634,7 +3676,7 @@
     "zh-Hant": "machine"
   },
   "Identity.drawIntro": {
-    "source": "This is the signature that appears on the reimbursement forms — sign the way you would on paper, with your finger or the mouse.",
+    "source": "This is the signature that appears on reimbursement forms. Sign the way you would on paper, with your finger or mouse.",
     "context": "Instruction above the canvas: this drawing appears on the forms; sign like on paper.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3670,7 +3712,7 @@
     "zh-Hant": "machine"
   },
   "Identity.couldNotSave": {
-    "source": "Could not save",
+    "source": "Couldn't save.",
     "context": "Fallback error for the redraw dialog.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3700,7 +3742,7 @@
     "zh-Hant": "machine"
   },
   "Identity.scanFromVouchTab": {
-    "source": "Important: they should scan this from the Vouch tab inside this app — not with their phone’s camera app.",
+    "source": "They should scan this from the Vouch tab inside this app, not with their phone's camera app.",
     "context": "Warning under the candidate's vouch QR: the voucher must scan from the app's Vouch tab, not the phone camera app (which opens a logged-out browser).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3712,7 +3754,7 @@
     "zh-Hant": "machine"
   },
   "Identity.revokedBody": {
-    "source": "Your signing key was retired by an administrator. Everything you signed before stays valid, but to sign again you’ll need to set up signing afresh and be vouched in person again.",
+    "source": "An administrator retired your signing key. Everything you signed before stays valid, but to sign again you'll need to set up signing from scratch and be confirmed in person again.",
     "context": "Explanation on the identity card when the member's signing key was revoked; pairs with the set-up-again button.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3724,19 +3766,19 @@
     "zh-Hant": "machine"
   },
   "Devices.newDeviceTitle": {
-    "source": "This looks like a new device.",
+    "source": "This looks like a new device",
     "context": "Amber card title when a signed-in member opens the app on a browser that doesn't hold their keys.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.newDeviceBody": {
-    "source": "Your signing identity exists, but it isn't on this device yet. Bring it over — no re-vouching needed.",
+    "source": "Your signing identity exists, but it isn't on this device yet. Bring it over without getting confirmed in person again.",
     "context": "Body of that card (their fleet still exists): bring the identity over; no re-vouching needed.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.newDeviceBodyGone": {
-    "source": "Your signing identity exists, but it isn't on this account anymore. Bring it over — no re-vouching needed unless you start over.",
+    "source": "Your signing identity exists, but it isn't on any of your devices anymore. Bring it over without getting confirmed in person again, unless you start over.",
     "context": "Variant when the whole fleet was wiped (post start-over): only starting over remains, unless they start over.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3766,7 +3808,7 @@
     "zh-Hant": "machine"
   },
   "Devices.noneWorkBody": {
-    "source": "If your old devices are gone and you never printed a recovery sheet, your identity can't be recovered — that's what keeps it yours. Starting over creates a brand-new signing key: the same people vouch for you again, in person, and the moment they do, your old key stops counting on its own. Worried someone might use the old key before then? Tell your administrator and they can retire it right away.",
+    "source": "If your old devices are gone and you didn't print a recovery sheet, your identity can't be recovered. Starting over creates a new signing key. Once you're confirmed in person again, your old key stops working automatically. If you're worried someone might use the old key before then, tell your administrator so they can retire it right away.",
     "context": "Last-resort explanation: unrecoverable by design; starting over re-vouches and auto-retires the old key; tell the admin only if someone might USE the old key.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3778,7 +3820,7 @@
     "zh-Hant": "machine"
   },
   "Devices.startOverConfirm": {
-    "source": "Start over from nothing?\n\nThis signs ALL your devices out and throws away your current signing key. You'll set up again from scratch and be vouched for again in person — which automatically retires the old key. Anything you already signed stays valid.",
+    "source": "Start over from nothing?\n\nThis signs all your devices out and deletes your current signing key. You'll set up again from scratch and be confirmed in person again, which automatically retires the old key. Anything you already signed stays valid.",
     "context": "in-app confirmation dialog for start-over. Keep the blank line (\\n\\n). Serious but calm: old signatures stay valid.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3790,19 +3832,19 @@
     "zh-Hant": "human"
   },
   "Devices.couldNotStart": {
-    "source": "Could not start",
+    "source": "Couldn't start.",
     "context": "Error when the device-approval request can't be created.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.couldNotReset": {
-    "source": "Could not reset",
+    "source": "Couldn't reset.",
     "context": "Error when start-over fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.waitingIntro": {
-    "source": "Now pick up the device you already sign with. A message appears there — type this code into it:",
+    "source": "Pick up the device you already sign with and enter this code in the prompt that appears:",
     "context": "Instruction above the big 6-digit code: pick up the other device and type this code there.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3826,7 +3868,7 @@
     "zh-Hant": "machine"
   },
   "Devices.phraseWrong": {
-    "source": "That phrase didn't work — check the words and their order",
+    "source": "That phrase didn't work. Check the words and their order.",
     "context": "Error when the typed phrase doesn't unlock: check words and their order.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3856,7 +3898,7 @@
     "zh-Hant": "machine"
   },
   "Devices.approveHint": {
-    "source": "Only approve if it's yours and in your hands. Type the 6-digit code from <em>its</em> screen — that's what proves it's really that device.",
+    "source": "Only approve if this device is yours and in your hands. Type the 6-digit code from <em>its</em> screen to confirm it's the right device.",
     "context": "Banner small print: only approve your own device in your hands; type the code from ITS screen (<em> wraps 'its').",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3916,13 +3958,13 @@
     "zh-Hant": "human"
   },
   "Devices.couldNotRemove": {
-    "source": "Could not remove the device",
+    "source": "Couldn't remove the device.",
     "context": "Error when removal fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.lostHint": {
-    "source": "Lost one? Remove it here, then tell your administrator in person if someone else might have it — they can revoke the signing key itself.",
+    "source": "Lost a device? Remove it here, then tell your administrator in person if someone else might have it so they can revoke your signing key.",
     "context": "Small print under the device list: remove lost devices; tell the admin in person if someone else might have it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3934,7 +3976,7 @@
     "zh-Hant": "machine"
   },
   "Devices.recoveryNudge": {
-    "source": "One more safety net: print a recovery sheet and you can sign from a new device even if this one is lost. Without one, losing your devices means starting over and being vouched in person again.",
+    "source": "Print a recovery sheet so you can sign from a new device if this one is lost. Without one, losing your devices means starting over and being confirmed in person again.",
     "context": "Dismissible amber nudge for members: print a recovery sheet as a safety net.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3964,7 +4006,7 @@
     "zh-Hant": "machine"
   },
   "Devices.sheetBody": {
-    "source": "This one-page sheet holds the 24 words that can bring your signing identity to a new device. Print it and keep it with your important papers at home. Anyone holding the sheet can sign as you — and nobody, including the church, can recreate it if it's lost.",
+    "source": "This one-page sheet holds the 24 words that restore your signing identity on a new device. Print it and keep it with your important papers at home. Anyone holding the sheet can sign as you, and nobody (including the church) can recreate it if it's lost.",
     "context": "Explains the sheet: 24 words, keep at home with important papers; anyone holding it can sign as you; nobody can recreate it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -3976,7 +4018,7 @@
     "zh-Hant": "machine"
   },
   "Devices.downloadedPrint": {
-    "source": "✓ Downloaded — print it now",
+    "source": "✓ Downloaded. Print it now.",
     "context": "Same button after downloading: now print it. Keep the ✓.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4000,13 +4042,13 @@
     "zh-Hant": "machine"
   },
   "Devices.couldNotCreatePhrase": {
-    "source": "Could not create a phrase",
+    "source": "Couldn't create a phrase.",
     "context": "Error when phrase generation fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.couldNotBuildSheet": {
-    "source": "Could not build the sheet",
+    "source": "Couldn't build the sheet.",
     "context": "Error when building the PDF fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4018,13 +4060,13 @@
     "zh-Hant": "machine"
   },
   "Devices.rejectFailed": {
-    "source": "Could not reject the request — it may still be pending. Try again.",
+    "source": "Couldn't reject the request. It may still be pending; please try again.",
     "context": "Error when rejecting a device request fails — the request may still be pending.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Devices.freshPhraseNote": {
-    "source": "Opening this creates a brand-new phrase — any sheet you printed earlier stops working.",
+    "source": "Opening this creates a new phrase, so any sheet you printed earlier will stop working.",
     "context": "Amber warning in the recovery-phrase dialog: each open mints a new phrase, old printed sheets stop working.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4036,13 +4078,13 @@
     "zh-Hant": "machine"
   },
   "Vouch.onlyAttested": {
-    "source": "Only attested members can vouch. Enable signing on your <link>profile</link> and get vouched first.",
+    "source": "Only attested members can vouch. Set up signing on your <link>profile</link> and get confirmed in person first.",
     "context": "Shown when the visitor can't vouch yet; <link> wraps the word for the profile page.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Vouch.doneTitle": {
-    "source": "Vouch recorded for {name}.",
+    "source": "Vouch recorded for {name}",
     "context": "Success line after signing a vouch; {name} is the candidate.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4072,25 +4114,25 @@
     "zh-Hant": "machine"
   },
   "Vouch.bullet3": {
-    "source": "You scanned the QR from THEIR screen (not a forwarded link).",
+    "source": "You scanned the QR code from their screen, not a forwarded link.",
     "context": "Checklist: the QR was scanned from THEIR screen, not a forwarded link.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Vouch.rekeyTitle": {
-    "source": "This replaces {name}'s previous signing key.",
+    "source": "This replaces {name}'s previous signing key",
     "context": "Warning when the vouch would replace an existing key; {name} is the candidate.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Vouch.rekeyBody": {
-    "source": "Usually that means a lost device. The moment they're vouched back in, the old key stops counting — everything they signed before stays valid. Be extra sure it's really them.",
+    "source": "This usually happens after a lost device. Once they're vouched for again, the old key stops working, while everything they signed before stays valid. Make sure it's really them.",
     "context": "Explains re-keying: usually a lost device; old key stops counting once re-vouched; old signatures stay valid; be extra sure.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Vouch.manualLabel": {
-    "source": "Type their full key fingerprint (from their screen — the spoken 6-digit code is never enough):",
+    "source": "Type their full key fingerprint from their screen (the spoken 6-digit code isn't enough):",
     "context": "Label of the manual fingerprint field (no-QR fallback). The spoken 6-digit code is never sufficient.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4102,7 +4144,7 @@
     "zh-Hant": "machine"
   },
   "Vouch.fpMismatch": {
-    "source": "Fingerprint does not match.",
+    "source": "Fingerprint doesn't match.",
     "context": "Inline error while the typed fingerprint doesn't match.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4120,7 +4162,7 @@
     "zh-Hant": "machine"
   },
   "Vouch.scanIntro": {
-    "source": "Scan the candidate's QR right here with your camera. Can't use the camera? Pick them from the list and type their <b>full key fingerprint</b> (read from their screen; the short spoken code is not enough).",
+    "source": "Scan the candidate's QR code here with your camera. If you can't use the camera, pick them from the list and type their <b>full key fingerprint</b> from their screen (the short spoken code isn't enough).",
     "context": "Intro on the vouch page without a QR parameter: scan with the phone camera, or pick a candidate and type the full fingerprint (<b> wraps it).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4143,7 +4185,7 @@
     "zh-Hant": "machine"
   },
   "Vouch.malformedLink": {
-    "source": "This vouch link is malformed — rescan the QR",
+    "source": "This vouch link is invalid. Rescan the QR code.",
     "context": "Error when the scanned vouch URL is corrupt: rescan the QR.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4155,7 +4197,7 @@
     "zh-Hant": "machine"
   },
   "Vouch.keylessDevice": {
-    "source": "This browser doesn’t hold your signing key yet, so vouching from here will fail. Add this device from your Profile first, or vouch from a device you already sign on.",
+    "source": "This browser doesn't hold your signing key yet, so vouching from here will fail. Add this device from your profile first, or vouch from a device you already sign on.",
     "context": "Amber warning on the Vouch screen when this browser has no signing key (new device): vouching would fail at the last step; points to adding the device via Profile.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4177,7 +4219,7 @@
     "zh-Hant": "machine"
   },
   "VouchScan.notVouch": {
-    "source": "That's not a vouch code — line up the candidate's QR code.",
+    "source": "That's not a vouch code. Line up the candidate's QR code.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -4209,7 +4251,7 @@
     "zh-Hant": "machine"
   },
   "Verify.linkInvalid": {
-    "source": "This verification link is not valid or has expired",
+    "source": "This verification link isn't valid or has expired.",
     "context": "Error for a bad/expired verification link; {part} is a technical endpoint name (leave as-is).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4227,43 +4269,43 @@
     "zh-Hant": "machine"
   },
   "Verify.storyGeneric": {
-    "source": "This paperwork was cryptographically checked in your browser — see the details below.",
+    "source": "This paperwork was cryptographically checked in your browser. See the details below.",
     "context": "One-line summary under the verdict when the claim's owner/amount are unknown (e.g. a deleted claim). Plain language.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.story.paid": {
-    "source": "<b>{name}</b> asked to be paid back <b>{amount}</b>. A different, authorized person approved it, and the church treasurer paid it — and the paperwork you're looking at hasn't changed since it was signed.",
+    "source": "<b>{name}</b> requested <b>{amount}</b>. Another authorized person approved it, the church treasurer marked it paid, and the paperwork hasn't changed since it was signed.",
     "context": "Verdict summary sentence for a fully-paid claim. {name}=claimant, {amount}=money; <b> bolds them. The reader scanned a QR and wants the gist.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.story.approved": {
-    "source": "<b>{name}</b> asked to be paid back <b>{amount}</b>. A different, authorized person approved it. The treasurer hasn't recorded payment yet, and the paperwork hasn't changed since it was signed.",
+    "source": "<b>{name}</b> requested <b>{amount}</b>. Another authorized person approved it. The treasurer hasn't recorded payment yet, and the paperwork hasn't changed since it was signed.",
     "context": "Verdict summary sentence when the claim is approved but not yet paid. {name}=claimant, {amount}=money.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.story.submitted": {
-    "source": "<b>{name}</b> asked to be paid back <b>{amount}</b> and signed the request. It's waiting for an authorized approver — and nothing has changed since it was signed.",
+    "source": "<b>{name}</b> requested <b>{amount}</b> and signed the form. It's waiting for an authorized approver, and nothing has changed since it was signed.",
     "context": "Verdict summary sentence when the claim is submitted and awaiting an approver. {name}=claimant, {amount}=money.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.story.rejected": {
-    "source": "<b>{name}</b> asked to be paid back <b>{amount}</b>, and an authorized approver reviewed it and asked for changes. The paperwork itself is genuine and unchanged.",
+    "source": "<b>{name}</b> requested <b>{amount}</b>. An authorized approver reviewed it and asked for changes. The paperwork is genuine and unchanged.",
     "context": "Verdict summary sentence when an approver sent the claim back for changes. {name}=claimant, {amount}=money.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.story.warn": {
-    "source": "Most of this checks out, but one thing doesn't add up — check the details below before treating this as the genuine paperwork.",
+    "source": "Most of this checks out, but something doesn't match. Check the details below before treating this as genuine.",
     "context": "Verdict summary sentence when a check FAILED — cautionary; tells the reader not to trust the paperwork yet.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.checkedNow": {
-    "source": "Checked on your device just now — not taken on trust from a server.",
+    "source": "Verified directly on your device just now, without relying on a server.",
     "context": "End of the summary sentence: the verdict was computed just now, in this browser (not by the server).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4305,7 +4347,7 @@
     "zh-Hant": "machine"
   },
   "Verify.peopleHint": {
-    "source": "Tap anyone to see who confirmed their identity, in person — then keep opening to follow the chain up to the church's root. Links deeper than the direct vouchers are shown by their key, not their name.",
+    "source": "Tap anyone to see who confirmed their identity in person, then keep opening to follow the chain to the church's root. Links beyond the direct vouchers are shown by key rather than name.",
     "context": "Helper sentence under the people heading: tap a person to walk the chain of trust up to the church root; deeper links show a key instead of a name (privacy).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4353,13 +4395,13 @@
     "zh-Hant": "machine"
   },
   "Verify.rootCaption": {
-    "source": "The trust anchor set when the church first opened its records. You confirm this one identity out-of-band — the key shown here matches the fingerprint printed in the church's records.",
+    "source": "The trust anchor set when electronic signing was first set up for the church. Confirm this key independently against the fingerprint published in the church's records.",
     "context": "Explanation under the root node: it's the out-of-band trust anchor; the shown key matches the fingerprint the church publishes.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.docTitle": {
-    "source": "The document — what you're holding",
+    "source": "The document",
     "context": "Small section heading above the document card. 'what you're holding' = the printed pages the reader has in hand.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4371,7 +4413,7 @@
     "zh-Hant": "machine"
   },
   "Verify.docBodyOk": {
-    "source": "The final, stamped version — safe to print and file. Your phone confirmed it's built from the original everyone signed, unchanged.",
+    "source": "This is the final stamped copy, ready to print and file. Your device confirmed it matches the unchanged original everyone signed.",
     "context": "Body under docLeadOk: the approved copy is safe to print/file and was confirmed built from the signed original.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4383,7 +4425,7 @@
     "zh-Hant": "machine"
   },
   "Verify.docBodyWarn": {
-    "source": "Your phone found that these pages were changed after they were signed. Don't treat them as the genuine paperwork.",
+    "source": "Your device found that these pages were changed after they were signed. Don't treat them as genuine.",
     "context": "Body under docLeadWarn: the pages were changed after signing; don't trust them.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4395,7 +4437,7 @@
     "zh-Hant": "machine"
   },
   "Verify.stepsTitle": {
-    "source": "Step by step — and what each step sealed",
+    "source": "Step by step",
     "context": "Small section heading above the step-by-step timeline; each step also shows which document version it 'sealed' (froze).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4449,7 +4491,7 @@
     "zh-Hant": "machine"
   },
   "Verify.howSubmit": {
-    "source": "Made with {name}'s own signing key — the identity vouched for above, kept on their device — so this is their signature, not just a typed name.",
+    "source": "Signed with {name}'s own signing key on their device (the identity confirmed above), rather than just a typed name.",
     "context": "Plain 'how we know' line under the submit step. {name}=claimant. The signature was made with the person's own signing key, not just a typed name. Avoid overclaiming ('impossible to forge').",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4491,19 +4533,19 @@
     "zh-Hant": "machine"
   },
   "Verify.vcapOriginal": {
-    "source": "Signing the form sealed <b>the original</b> — the one version every later signature points to. It's frozen here and can never change.",
+    "source": "Signing the form sealed <b>the original</b>, the version every later signature points to. It's frozen here and can't change.",
     "context": "Caption on the sealed-original chip; <b> bolds 'the original'. It's frozen and unchangeable.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.vcapApproved": {
-    "source": "Approving <b>sealed a copy</b>: the original plus the approver's stamp, with the original's mark printed on it — so the stamp can't be moved onto another document.",
+    "source": "Approving <b>sealed a copy</b>: the original plus the approver's stamp, carrying the original's fingerprint so the stamp can't be moved to another document.",
     "context": "Caption on the approved-copy chip; <b> bolds 'sealed a copy'. The copy carries the original's mark so the stamp can't be moved.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Verify.vcapNone": {
-    "source": "The payment didn't create another document — it points back to the approved copy above.",
+    "source": "Recording payment didn't create a new document. It points back to the approved copy above.",
     "context": "Caption on the paid step's chip: no new document; it points back to the approved copy above.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4527,7 +4569,7 @@
     "zh-Hant": "machine"
   },
   "Verify.lockLine": {
-    "source": "Each step seals its own copy the moment it happens, and every later copy is built from the original and carries its mark. So no page, and no step, can be edited, removed, or swapped afterward.",
+    "source": "Each step seals its own copy as it happens, and every later copy is built from the original and carries its mark, so no page or step can be edited, removed, or swapped afterward.",
     "context": "Reassurance line under the timeline: each step seals its own copy and later copies descend from the original, so nothing can be edited, removed, or swapped afterward.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4611,12 +4653,12 @@
     "zh-Hant": "machine"
   },
   "Errors.signInNotConfigured": {
-    "source": "Firebase sign-in is not configured",
+    "source": "Firebase sign-in isn't configured",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.idTokenRequired": {
-    "source": "idToken required",
+    "source": "Sign-in token required",
     "context": "'idToken' is an API field name — keep it verbatim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4632,7 +4674,7 @@
     "zh-Hant": "machine"
   },
   "Errors.emailRequired": {
-    "source": "email required",
+    "source": "Email address required",
     "context": "Dev-login validation; lowercase 'email' mirrors the API field name.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4656,7 +4698,7 @@
     "zh-Hant": "machine"
   },
   "Errors.receiptOnClaim": {
-    "source": "Receipt is part of a claim and cannot be deleted",
+    "source": "Receipt is part of a claim and can't be deleted",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -4707,7 +4749,7 @@
     "zh-Hant": "machine"
   },
   "Errors.receiptFrozenByClaim": {
-    "source": "This receipt is on a generated claim — revert that claim before editing the image",
+    "source": "This receipt is on a generated claim. Revert that claim before editing the image.",
     "context": "409 for image edits while a generated claim holds the receipt.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4788,12 +4830,12 @@
     "zh-Hant": "machine"
   },
   "Errors.receiptIdsRequired": {
-    "source": "receiptIds (non-empty array) required",
+    "source": "Select at least one receipt",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.receiptsNotFound": {
-    "source": "One or more receipts were not found",
+    "source": "One or more receipts weren't found",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -4813,19 +4855,19 @@
     "zh-Hant": "machine"
   },
   "Errors.rowsUnverified": {
-    "source": "{count} row(s) still need verification before the PDF can be generated",
+    "source": "{count, plural, one {# row still needs} other {# rows still need}} verification before the PDF can be generated",
     "context": "PDF gate message; {count} rows lack verification. English 'row(s)' is a pseudo-plural — Chinese needs none.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rowsMissingMinistry": {
-    "source": "{count} row(s) still need a ministry before the PDF can be generated",
+    "source": "{count, plural, one {# row still needs} other {# rows still need}} a ministry before the PDF can be generated",
     "context": "PDF gate message; {count} rows lack a ministry.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.profileIncomplete": {
-    "source": "Add your name and mailing address to your profile first — they are printed on the reimbursement form",
+    "source": "Add your name and mailing address to your profile first so they can be printed on the reimbursement form",
     "context": "API error when generating the claim PDF while the profile lacks a name/mailing address (both print on the official form).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4837,17 +4879,17 @@
     "zh-Hant": "machine"
   },
   "Errors.receiptNotOnClaim": {
-    "source": "Receipt not found in this claim",
+    "source": "Receipt not found on this claim",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rowAlreadyEdited": {
-    "source": "This receipt's row has already been edited — adjust it directly",
+    "source": "This receipt's row has already been edited. Adjust it directly.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.lastReceiptOnClaim": {
-    "source": "This is the only receipt in the claim — discard the claim instead",
+    "source": "This is the only receipt on the claim. Discard the claim instead.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -4863,17 +4905,17 @@
     "zh-Hant": "machine"
   },
   "Errors.aiRateLimited": {
-    "source": "The AI provider is rate-limited right now — try again in a minute or pick a ministry manually",
+    "source": "The AI provider is rate-limited right now. Try again in a minute, or pick a ministry manually.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.aiNoSuggestion": {
-    "source": "The AI couldn't produce a suggestion — pick a ministry manually",
+    "source": "The AI couldn't suggest a ministry. Pick one manually.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.aiQuotaExhausted": {
-    "source": "The AI provider is busy right now — please wait a minute and try again. Affected: {names}",
+    "source": "The AI provider is busy right now. Wait a minute and try again. Affected: {names}",
     "context": "429 after retries; {rpm} requests/minute target, {names} is a list of receipt file names.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4896,13 +4938,13 @@
     "zh-Hant": "machine"
   },
   "Errors.quotaWait": {
-    "source": "Rate limit reached — waiting {seconds}s before retrying ({attempt}/{maxRetries})…",
+    "source": "Rate limit reached. Waiting {seconds}s before retrying ({attempt}/{maxRetries})…",
     "context": "Live status during a rate-limit wait; {seconds} countdown, ({attempt}/{maxRetries}) retry counter — keep the shape.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.pdfFrozen": {
-    "source": "The packet is frozen under signature — download it from the claim page, or revert to draft to edit",
+    "source": "This packet is frozen under signature. Download it from the claim page, or revert to draft to edit.",
     "context": "409 when regenerating a PDF that is under signature: download the archived packet or revert to draft.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4932,19 +4974,19 @@
     "zh-Hant": "machine"
   },
   "Errors.esign.selfApprove": {
-    "source": "You cannot approve your own claim",
+    "source": "You can't approve your own claim",
     "context": "409: a requester picked themselves as approver.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.notApprover": {
-    "source": "That member is not an attested approver",
+    "source": "That member isn't an attested approver",
     "context": "409: the chosen member isn't an attested approver.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.packetChanged": {
-    "source": "The packet changed since preflight — restart the ceremony",
+    "source": "The packet changed before signing finished. Close this dialog and try again.",
     "context": "409: the PDF changed between preflight and signing — restart the ceremony.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4956,7 +4998,7 @@
     "zh-Hant": "machine"
   },
   "Errors.esign.mirrorBehind": {
-    "source": "Ledger mirror is behind — reconcile this claim first",
+    "source": "This claim's status is out of sync. Check status to refresh it first.",
     "context": "409: the server's mirror lags the signature ledger; reconcile first ('reconcile' is a background sync the UI performs).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4968,7 +5010,7 @@
     "zh-Hant": "machine"
   },
   "Errors.esign.certNotReady": {
-    "source": "Certificates exist once a claim is approved",
+    "source": "Approval certificates are only available after a claim is approved",
     "context": "409: certificates only exist once a claim is approved.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4980,7 +5022,7 @@
     "zh-Hant": "machine"
   },
   "Errors.esign.notSetUp": {
-    "source": "E-sign is not set up yet",
+    "source": "Electronic signing isn't set up yet",
     "context": "404: the church hasn't set up e-signing.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -4992,174 +5034,174 @@
     "zh-Hant": "machine"
   },
   "Errors.esign.notAllowed": {
-    "source": "Electronic signing is not enabled for your account",
+    "source": "Electronic signing isn't enabled for your account",
     "context": "409 from e-sign routes when the rollout scope is allowlist and this member is not on it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.approverUnavailable": {
-    "source": "That approver isn't taking new approval requests right now — pick someone else",
+    "source": "That approver isn't taking new approval requests right now. Pick someone else.",
     "context": "Error when submitting a claim to an approver who has paused new approval requests (e.g. the picker was stale).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.approverRoleLost": {
-    "source": "Your approver role has been removed — you can decline, but not approve",
+    "source": "Your approver role has been removed. You can decline this claim, but not approve it.",
     "context": "Error when a demoted approver tries to approve a claim still assigned to them; rejecting remains possible.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.decisionNotBinding": {
-    "source": "The signed decision doesn't bind on the ledger — reload this claim and try again, or ask its owner to reassign it",
+    "source": "Your signed decision couldn't be recorded on the ledger. Reload this claim and try again, or ask the owner to reassign it.",
     "context": "Error when a signed approve/reject reached the signature ledger but does not bind there (e.g. the approver's role was revoked mid-ceremony). “ledger” = the tamper-evident signature record, 账本/帳本.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.invalidNudge": {
-    "source": "That update couldn't be saved.",
+    "source": "That update couldn't be saved",
     "context": "Generic failure for the self-serve nudge-preference endpoint (dismissals/snoozes). Low-stakes; a retry happens naturally.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.timedOut": {
-    "source": "This is taking too long — check your connection and try again",
+    "source": "This is taking too long. Check your connection and try again.",
     "context": "Shown when a signing setup ceremony (bootstrap or enroll) overruns a client-side watchdog because a Firestore/charproof step hung — e.g. inside an installed PWA on a wedged connection. Turns an infinite 'Setting up…' spinner into a retryable error.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.esign.accountMismatch": {
-    "source": "That is a different Google account. Sign in as {expected} to sign.",
+    "source": "That's a different Google account. Sign in as {expected} to sign.",
     "context": "Shown when the member picked a different Google account in the chooser than the one their Numbers account uses. {expected} is an email address. Tell them which account to use; the wrong one they picked is still visible to them.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.keyMissing": {
-    "source": "Paste a service-account key to deploy with.",
+    "source": "Paste a service-account key to deploy with",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.keyInvalid": {
-    "source": "That isn't a valid service-account JSON key.",
+    "source": "That isn't a valid service-account JSON key",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.noProject": {
-    "source": "No Firebase project ID is configured — set it first.",
+    "source": "No Firebase project ID is configured. Set it first.",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.tokenFailed": {
-    "source": "Couldn't authenticate with that service-account key.",
+    "source": "Couldn't authenticate with that service-account key",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.forbidden": {
-    "source": "That key isn't allowed to deploy rules — it needs the Firebase Rules Admin role.",
+    "source": "That key isn't allowed to deploy rules. It needs the Firebase Rules Admin role.",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.rulesetFailed": {
-    "source": "Couldn't create the ruleset.",
+    "source": "Couldn't create the ruleset",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.rules.releaseFailed": {
-    "source": "Couldn't point Firestore at the new ruleset.",
+    "source": "Couldn't point Firestore at the new ruleset",
     "context": "Deploy/validate failures for the admin Firestore-rules card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.contentString": {
-    "source": "Content must be text.",
+    "source": "Content must be text",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.contextTooLong": {
-    "source": "The church context is too long (max {max} bytes).",
+    "source": "The church context is too long (max {max} bytes)",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.unknownField": {
-    "source": "That setting can’t be edited here.",
+    "source": "That setting can't be edited here",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.nothingToChange": {
-    "source": "Nothing to change.",
+    "source": "Nothing to change",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.invalidValidation": {
-    "source": "That test request was invalid.",
+    "source": "That test request was invalid",
     "context": "API error: the wizard test request was malformed.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.unknownService": {
-    "source": "Unknown service to test.",
+    "source": "Unknown service to test",
     "context": "API error: asked to test a service that has no wizard.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.admin.selfLockout": {
-    "source": "This change would remove your own admin access — keep your email in the list",
+    "source": "This change would remove your own admin access. Keep your email in the list.",
     "context": "API error when an admin's settings change would drop their own email from ADMIN_EMAILS.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.ministry.invalid": {
-    "source": "Those budget categories couldn’t be saved — check the form and try again.",
+    "source": "Those budget categories couldn't be saved. Check the form and try again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.ministry.codeFormat": {
-    "source": "Account code must be exactly 3 digits and not 999: “{code}”.",
+    "source": "Account code must be 3 digits and not 999: “{code}”",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.ministry.codeDuplicate": {
-    "source": "Two active categories share the code {code} — codes must be unique.",
+    "source": "Two active categories share the code {code}. Codes must be unique.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.embeddingProbeFailed": {
-    "source": "Could not reach the embedding server. Check the address and key, or use “Save without testing”.",
+    "source": "Couldn't reach the embedding server. Check the address and key, or use “Save without testing”.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.position.invalid": {
-    "source": "Those positions couldn’t be saved — check the form and try again.",
+    "source": "Those positions couldn't be saved. Check the form and try again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.position.unknownHolder": {
-    "source": "One of the selected people couldn’t be found. Refresh and try again.",
+    "source": "One of the selected people couldn't be found. Refresh and try again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.team.invalid": {
-    "source": "Those teams couldn’t be saved — check the form and try again.",
+    "source": "Those teams couldn't be saved. Check the form and try again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.team.codeFormat": {
-    "source": "Invalid budget category code: “{code}”.",
+    "source": "Invalid budget category code: “{code}”",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.team.unknownMember": {
-    "source": "One of the selected people couldn’t be found. Refresh and try again.",
+    "source": "One of the selected people couldn't be found. Refresh and try again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.searchInvalid": {
-    "source": "That search couldn’t be understood — adjust it and try again",
+    "source": "That search couldn't be understood. Adjust it and try again.",
     "context": "API error when the search request body fails validation.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5171,43 +5213,43 @@
     "zh-Hant": "machine"
   },
   "Errors.invalidMemberUpdate": {
-    "source": "That member update couldn't be saved.",
+    "source": "That member update couldn't be saved",
     "context": "Generic failure for officer-side member updates on the Members page (e.g. recording “prefers paper”).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.invalidToken": {
-    "source": "That notification registration is invalid.",
+    "source": "That notification registration is invalid",
     "context": "API error: malformed device registration.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.invalidHint": {
-    "source": "That notification hint is invalid.",
+    "source": "That notification hint is invalid",
     "context": "API error: malformed device-alert hint.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.hintRateLimited": {
-    "source": "Too many device alerts in a short time — try again later.",
+    "source": "Too many device alerts in a short time. Try again later.",
     "context": "API error: too many self-triggered device alerts (rate limit).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.notConfigured": {
-    "source": "Push notifications aren’t set up for this deployment.",
+    "source": "Push notifications aren't set up for this deployment",
     "context": "API error: this deployment has no push configured.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.notEnabled": {
-    "source": "Turn notifications on first.",
+    "source": "Turn notifications on first",
     "context": "API error when self-testing while the master switch is off.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.push.invalidUiState": {
-    "source": "That settings update is invalid.",
+    "source": "That settings update is invalid",
     "context": "API error: malformed notification-settings state update.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5243,7 +5285,7 @@
     "zh-Hant": "machine"
   },
   "Errors.catalogTargetNotFound": {
-    "source": "The target row was not found",
+    "source": "The target row wasn't found",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5284,12 +5326,12 @@
     "zh-Hant": "machine"
   },
   "Errors.feedbackRateLimited": {
-    "source": "Too many reports just now — please try again in a little while.",
+    "source": "Too many reports just now. Please try again in a little while.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.feedbackInvalid": {
-    "source": "That feedback couldn't be read.",
+    "source": "That feedback couldn't be read",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5304,12 +5346,18 @@
     "zh-Hant": "machine"
   },
   "Errors.feedbackRoleRequired": {
-    "source": "You do not have the admin role required to view feedback",
+    "source": "You don't have the admin role required to view feedback",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Errors.feedbackNotFound": {
     "source": "Feedback report not found",
+    "zh-Hans": "machine",
+    "zh-Hant": "machine"
+  },
+  "Errors.onlyGeneratedArchivable": {
+    "source": "Only claims marked “Ready to submit” can be archived",
+    "context": "409 error when archiving a draft or e-signed claim. Quotes the Common.status.generated label verbatim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5320,13 +5368,13 @@
     "zh-Hant": "machine"
   },
   "AddReceipts.intro": {
-    "source": "Pick from your existing receipts or upload new ones — each is read with AI and gets its own row to verify.",
+    "source": "Pick from your existing receipts or upload new ones. Each receipt is read with AI and gets its own row to verify.",
     "context": "Dialog subtitle: pick from receipts already uploaded, or upload new files.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "AddReceipts.upload": {
-    "source": "Upload Receipt",
+    "source": "Upload receipt",
     "context": "Auto-copied from Shoebox.upload — translate that key.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5380,7 +5428,7 @@
     "zh-Hant": "machine"
   },
   "AddReceipts.loadFailed": {
-    "source": "Failed to load receipts",
+    "source": "Couldn't load receipts.",
     "context": "Error when the Shoebox listing fails to load.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5437,7 +5485,7 @@
     "zh-Hant": "machine"
   },
   "Admin.tab_context": {
-    "source": "Church Context",
+    "source": "Church context",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5467,12 +5515,12 @@
     "zh-Hant": "machine"
   },
   "Admin.loadFailed": {
-    "source": "Couldn’t load this.",
+    "source": "Couldn't load this.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.saveFailed": {
-    "source": "Couldn’t save.",
+    "source": "Couldn't save.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5517,7 +5565,7 @@
     "zh-Hant": "machine"
   },
   "Admin.health_aiMock": {
-    "source": "AI is in mock mode — extraction and suggestions use canned data, not a real provider.",
+    "source": "AI is in mock mode. Extraction and suggestions use sample data instead of a real provider.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5532,27 +5580,27 @@
     "zh-Hant": "machine"
   },
   "Admin.health_contextMissing": {
-    "source": "No church context document yet — ministry suggestions use the chart of accounts alone.",
+    "source": "No church context document yet. Ministry suggestions use the chart of accounts alone.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.health_publicUrlUnset": {
-    "source": "Public web address not set — generated PDFs won’t carry a QR link.",
+    "source": "Public web address isn't set, so generated PDFs won't include a QR link.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.health_firebaseIncomplete": {
-    "source": "Firebase sign-in isn’t fully configured — Google sign-in is unavailable.",
+    "source": "Firebase sign-in isn't fully configured, so Google sign-in is unavailable.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.health_esignNotSetUp": {
-    "source": "Electronic signatures aren’t set up yet.",
+    "source": "Electronic signing isn't set up yet.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.health_esignDisabled": {
-    "source": "Electronic signatures are set up but currently turned off.",
+    "source": "Electronic signing is set up but currently turned off.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5593,19 +5641,19 @@
     "zh-Hant": "machine"
   },
   "Admin.annotationNotConfigured": {
-    "source": "Paused — no AI provider is configured, so receipts are only read when a claim is built.",
+    "source": "Paused: no AI provider is configured, so receipts are only read when a claim is built.",
     "context": "Amber status line on the admin annotation card when no AI provider key is set; sits next to a 'Fix in Settings' button.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.annotationAllRead": {
-    "source": "All caught up — {annotated} of {total, plural, one {# receipt} other {# receipts}} read",
+    "source": "All caught up: {annotated} of {total, plural, one {# receipt} other {# receipts}} read",
     "context": "Green status line on the admin annotation card when the queue is empty. {annotated} and {total} are receipt counts.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.annotationBacklog": {
-    "source": "{queued, plural, one {# receipt} other {# receipts}} waiting to be read — about {minutes, plural, one {# minute} other {# minutes}} at the current pace",
+    "source": "{queued, plural, one {# receipt} other {# receipts}} waiting to be read (about {minutes, plural, one {# minute} other {# minutes}} at the current pace)",
     "context": "Status line on the admin annotation card while receipts wait: backlog size + ETA from the one-receipt-per-minute pace.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5635,7 +5683,7 @@
     "zh-Hant": "machine"
   },
   "Admin.annotationFailedTitle": {
-    "source": "Receipts the reader gave up on",
+    "source": "Receipts that couldn't be read",
     "context": "Table heading over the failed-receipts list on the admin annotation card; 'the reader' = the background AI worker.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -5664,7 +5712,7 @@
     "zh-Hant": "machine"
   },
   "Admin.contextIntro": {
-    "source": "Names of small groups, recurring events, and labeling rules the chart of accounts can’t resolve. It is added to every “Suggest ministry” call and applies immediately after saving.",
+    "source": "Names of small groups, recurring events, and labeling rules the chart of accounts can't resolve. It is added to every “Suggest ministry” call and applies immediately after saving.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5714,7 +5762,7 @@
     "zh-Hant": "machine"
   },
   "Admin.saveChanges": {
-    "source": "Save {count} change(s)",
+    "source": "Save {count, plural, one {# change} other {# changes}}",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5734,7 +5782,7 @@
     "zh-Hant": "machine"
   },
   "Admin.group_esign": {
-    "source": "E-signatures",
+    "source": "Electronic signing",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5879,7 +5927,7 @@
     "zh-Hant": "machine"
   },
   "Admin.noProblems": {
-    "source": "No AI failures. 🎉",
+    "source": "No AI failures.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -5914,12 +5962,12 @@
     "zh-Hant": "machine"
   },
   "Admin.esignTitle": {
-    "source": "Electronic signatures",
+    "source": "Electronic signing",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.esignNotSetUpAdmin": {
-    "source": "Not set up yet. The root account sets this up from their Profile.",
+    "source": "Not set up yet. The root account sets this up from their profile.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6045,12 +6093,12 @@
     "zh-Hant": "machine"
   },
   "Admin.chainIntro": {
-    "source": "The signing roster, verified from the ledger in your browser — who is attested, their roles, and pending vouches.",
+    "source": "The signing roster, verified from the ledger in your browser: attested members, roles, and pending vouches.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.chainNeedsEsign": {
-    "source": "Turn on electronic signatures to see the roster.",
+    "source": "Turn on electronic signing to see the roster.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6065,7 +6113,7 @@
     "zh-Hant": "machine"
   },
   "Admin.chainLoadFailed": {
-    "source": "Couldn’t verify the roster.",
+    "source": "Couldn't verify the roster.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6090,7 +6138,7 @@
     "zh-Hant": "machine"
   },
   "Admin.chainPending": {
-    "source": "{name} — {vouches} vouch(es) so far (needs 2, or one from an approver+).",
+    "source": "{name} — {vouches, plural, one {# vouch} other {# vouches}} so far (needs two, or one from an approver).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6105,7 +6153,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_AI_PROVIDER_help": {
-    "source": "Which service runs receipt extraction and the “Suggest ministry” calls. Switch anytime — it applies to the next claim built or suggestion; past extractions and their logs are untouched. Fill in the matching API key below.",
+    "source": "Which service runs receipt extraction and “Suggest ministry” calls. You can switch anytime; it applies to the next claim or suggestion without affecting past extractions or logs. Fill in the matching API key below.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6115,7 +6163,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_OPENROUTER_API_KEY_help": {
-    "source": "Your OpenRouter key, used only while the provider above is OpenRouter. Stored on the server and never shown again — leave blank to keep the current one.",
+    "source": "Your OpenRouter key, used only while the provider above is OpenRouter. It is stored on the server and never shown again. Leave blank to keep the current key.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6125,7 +6173,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_OPENROUTER_MODEL_help": {
-    "source": "The OpenRouter model id used for extraction and suggestions when OpenRouter is the provider. Blank uses the default, google/gemini-3.1-flash-lite.",
+    "source": "The OpenRouter model ID used for extraction and suggestions when OpenRouter is selected. Leave blank to use the default, google/gemini-3.1-flash-lite.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6135,7 +6183,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_GEMINI_API_KEY_help": {
-    "source": "Your Google AI Studio (Gemini) key, used only while the provider above is Google. Stored on the server and never shown again — leave blank to keep the current one.",
+    "source": "Your Google AI Studio (Gemini) key, used only while the provider above is Google. It is stored on the server and never shown again. Leave blank to keep the current key.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6145,7 +6193,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_GEMINI_MODEL_help": {
-    "source": "The Gemini model id used when Google is the provider. Blank uses the default, gemini-3.1-flash-lite.",
+    "source": "The Gemini model ID used when Google is selected. Leave blank to use the default, gemini-3.1-flash-lite.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6155,7 +6203,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_AI_RPM_TARGET_help": {
-    "source": "Caps how many provider calls per minute the server makes, so a batch of receipts stays under your plan’s limit (Gemini’s free tier is 15/min). Extra calls wait their turn instead of failing. No effect while AI is mocked. Default 15.",
+    "source": "Caps how many provider calls per minute the server makes, so a batch of receipts stays under your plan's limit (Gemini's free tier is 15/min). Extra calls wait their turn instead of failing. No effect while AI is mocked. Default 15.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6197,7 +6245,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_PUBLIC_BASE_URL_help": {
-    "source": "This deployment’s public web address. When set, generated PDFs carry a QR code back to the claim packet and signature certificates link to it. A reverse proxy hides the real URL, so it’s explicit here. Changing it only affects PDFs generated afterward; it’s also required for first-party sign-in below.",
+    "source": "This deployment's public web address. When set, generated PDFs carry a QR code back to the claim packet and signature certificates link to it. A reverse proxy hides the real URL, so it's explicit here. Changing it only affects PDFs generated afterward; it's also required for first-party sign-in below.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6207,7 +6255,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_ESIGN_ROOT_EMAIL_help": {
-    "source": "The one account allowed to run the one-time e-signature setup. This matters only BEFORE setup: once e-signatures are established the root identity is fixed in the signed genesis record, so changing this afterward does nothing (re-rooting is a separate re-genesis ceremony, not an email change).",
+    "source": "The account allowed to run the one-time electronic signing setup. This only matters before setup: once electronic signing is established, the root identity is fixed in the signed genesis record, so changing this afterward has no effect (re-rooting requires a separate re-genesis ceremony).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6217,7 +6265,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_ESIGN_ROOT_FINGERPRINT_help": {
-    "source": "Optional out-of-band fingerprint of the root signing key. When set, this app and every verifier reject any roster whose root key doesn’t match — the guard against a swapped trust anchor. Set it before setup to pin the expected root; afterward it must equal the established root’s fingerprint or verification fails closed.",
+    "source": "Optional independent fingerprint of the root signing key. When set, this app and every verifier reject any roster whose root key doesn't match, guarding against a swapped trust anchor. Set it before setup to pin the expected root; afterward, it must match the established root's fingerprint or verification fails closed.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6237,7 +6285,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_FIREBASE_AUTH_DOMAIN_help": {
-    "source": "From your Firebase web-app config — usually your-project.firebaseapp.com. The sign-in domain in the normal flow; if you enable first-party sign-in below, point it at your own domain instead. A full https:// URL is accepted (only the host is used).",
+    "source": "From your Firebase web-app config (usually your-project.firebaseapp.com). This is the sign-in domain in the normal flow; if you enable first-party sign-in below, point it at your own domain instead. A full https:// URL is accepted (only the host is used).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6247,7 +6295,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_FIREBASE_PROJECT_ID_help": {
-    "source": "Your Firebase project id. Used both in the browser sign-in config and on the server to verify the Google ID tokens users present — so it must match the project your users actually sign in to. It also derives the first-party sign-in target.",
+    "source": "Your Firebase project ID. Used both in the browser sign-in config and on the server to verify Google ID tokens, so it must match the project your users sign in to. It also derives the first-party sign-in target.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6267,7 +6315,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_FIREBASE_AUTH_PROXY_help": {
-    "source": "Serve Google sign-in from this app’s own domain instead of firebaseapp.com — fixes iOS/Safari sign-in failures. Needs the public web address above, plus the redirect URI and authorized domain registered in the Firebase console.",
+    "source": "Serve Google sign-in from this app's own domain instead of firebaseapp.com to fix iOS and Safari sign-in failures. Requires the public web address above, plus the redirect URI and authorized domain registered in the Firebase console.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6277,7 +6325,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_FIREBASE_AUTH_UPSTREAM_HOST_help": {
-    "source": "Advanced. The host the first-party sign-in proxy forwards to. Blank derives it from the project id (project.firebaseapp.com), which is right for normal projects — set this only for unusual Firebase setups.",
+    "source": "Advanced. The host the first-party sign-in proxy forwards to. Leave blank to derive it from the project ID (project.firebaseapp.com), which works for normal projects. Set this only for unusual Firebase setups.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6287,7 +6335,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_ADMIN_EMAILS_help": {
-    "source": "Emails that get admin access to this area, comma-separated — the way to add admins without the e-sign roster. It’s app-access only and never changes anyone’s signing role. Takes effect immediately; keep your own email here so you don’t lock yourself out.",
+    "source": "Comma-separated emails granted admin access to this area without using the e-sign roster. This controls app access only and never changes anyone's signing role. Takes effect immediately; keep your own email here so you don't lock yourself out.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -6298,7 +6346,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_TIME_ZONE_help": {
-    "source": "The time zone dates are shown and stamped in: “Today” labels, the date printed on generated and approved claim forms, and the usage chart’s days. An IANA name like America/Los_Angeles. Blank uses America/Los_Angeles (Hayward). Takes effect immediately.",
+    "source": "The time zone dates are shown and stamped in: “Today” labels, the date printed on generated and approved claim forms, and the usage chart's days. An IANA name like America/Los_Angeles. Blank uses America/Los_Angeles (Hayward). Takes effect immediately.",
     "context": "Help text under the time-zone field in admin deployment settings. “IANA name” is the technical zone-name standard — keep “America/Los_Angeles” verbatim (never translated). Hayward is the church’s city (海沃, see GLOSSARY).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6316,7 +6364,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.loadFailed": {
-    "source": "Could not load search settings.",
+    "source": "Couldn't load search settings.",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6328,13 +6376,13 @@
     "zh-Hant": "machine"
   },
   "Admin.search.statusUpToDate": {
-    "source": "Search is up to date — {indexed} items indexed.",
+    "source": "Search is up to date ({indexed} items indexed).",
     "context": "Admin status line: the search index has nothing waiting.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.search.statusIndexing": {
-    "source": "{count} items waiting — about {minutes} min.",
+    "source": "{count} items waiting (about {minutes} min).",
     "context": "Admin status line with an ETA computed from queue depth × measured per-item time.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6346,7 +6394,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.memberPreview": {
-    "source": "Members currently see: “Search is still indexing older items — about {count} to go.”",
+    "source": "Members currently see: “Search is still indexing older items (about {count} to go).”",
     "context": "Literal preview quoting what MEMBERS currently see during a rebuild — the inner quoted sentence must match Search.pendingRebuild's wording.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6382,7 +6430,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.envHint": {
-    "source": "The server's environment sets a different endpoint — since first setup, this page is what counts.",
+    "source": "The server's environment sets a different endpoint, but since first setup this page takes precedence.",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6400,7 +6448,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.apiKeyKept": {
-    "source": "saved ({fingerprint}) — leave blank to keep",
+    "source": "saved ({fingerprint}); leave blank to keep",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6412,7 +6460,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.modelWarning": {
-    "source": "Identifies this search index — changing it rebuilds search from scratch (several hours).",
+    "source": "Identifies this search index. Changing it rebuilds search from scratch, which takes several hours.",
     "context": "Helper under the model-name field: renaming the model wipes and rebuilds the whole index. The consequence lives in this label.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6454,7 +6502,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.skipProbeLabel": {
-    "source": "Save without testing (server is down and I know it)",
+    "source": "Save without testing (skip connection check)",
     "context": "Audited escape hatch checkbox: save settings without the connection test.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6478,7 +6526,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.probeOk": {
-    "source": "Connected — dimension {dim}, {ms} ms.",
+    "source": "Connected (dimension {dim}, {ms} ms).",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6502,7 +6550,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.savedRebuilding": {
-    "source": "Saved — the search index is rebuilding in the background.",
+    "source": "Saved. The search index is rebuilding in the background.",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6604,7 +6652,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.rebuildHint": {
-    "source": "Re-reads everything on the current model — use if the search server was changed out from under this app.",
+    "source": "Re-reads everything on the current model. Use this if the search server was replaced or switched to a different model.",
     "context": "Admin dashboard 'Search' tab (search-index management for a volunteer church admin).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6616,7 +6664,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.confirmModelChange": {
-    "source": "Changing the model erases every stored embedding and re-reads all receipts and claims against the AI endpoint — search stays degraded for several hours. Continue?",
+    "source": "Changing the model erases every stored embedding and re-reads all receipts and claims against the AI endpoint. Search will be degraded for several hours. Continue?",
     "context": "Confirm-dialog body before saving a changed embedding model (wipes the index, hours-long rebuild).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6628,7 +6676,7 @@
     "zh-Hant": "machine"
   },
   "Admin.search.confirmRebuild": {
-    "source": "Rebuild the whole search index? Every receipt and claim is re-read against the AI endpoint — this takes hours and uses AI calls.",
+    "source": "Rebuild the whole search index? Every receipt and claim is re-read against the AI endpoint, which takes hours and uses AI calls.",
     "context": "Confirm-dialog body before a manual full index rebuild.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6718,7 +6766,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_FCM_SERVICE_ACCOUNT_JSON_help": {
-    "source": "Paste the whole JSON key of the MESSAGING-ONLY service account (custom role with exactly cloudmessaging.messages.create — see docs/PUSH_SETUP.md). Write-only.",
+    "source": "Paste the full JSON key of the messaging-only service account (a custom role with only cloudmessaging.messages.create; see docs/PUSH_SETUP.md). Stored write-only.",
     "context": "Help under the field; 'cloudmessaging.messages.create' is a literal Google permission id — never translate it; docs/PUSH_SETUP.md is a file path, verbatim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6766,7 +6814,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_NOTIFY_QUIET_help": {
-    "source": "Optional hold-then-send window, e.g. 21:30-08:00,sun:09:00-12:30 (server time). Off by default — phones’ own Do Not Disturb is usually the better tool. Device alerts are never held.",
+    "source": "Optional hold-then-send window, e.g. 21:30-08:00,sun:09:00-12:30 (server time). Off by default, since phones' own Do Not Disturb is usually better. Device alerts are never held.",
     "context": "Explains the quiet-hours format ('21:30-08:00,sun:09:00-12:30' is a literal config format — keep verbatim) and that device DND is usually better.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6778,7 +6826,7 @@
     "zh-Hant": "machine"
   },
   "Admin.pushHealthLoadFailed": {
-    "source": "Could not load push health.",
+    "source": "Couldn't load push health.",
     "context": "Error when the health fetch fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6856,13 +6904,13 @@
     "zh-Hant": "machine"
   },
   "Admin.pushHealthScopeBroad": {
-    "source": "This service account can do more than send messages — that weakens the e-sign security model. Recreate it with ONLY the custom messaging role (docs/PUSH_SETUP.md).",
+    "source": "This service account can do more than send messages, which weakens the e-sign security model. Recreate it with only the custom messaging role (docs/PUSH_SETUP.md).",
     "context": "RED warning: the service account holds more than the messaging permission, weakening the e-sign trust model; tells the admin to recreate it. docs/PUSH_SETUP.md verbatim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.pushHealthScopeOk": {
-    "source": "Service account is messaging-only — as designed.",
+    "source": "Service account is messaging-only.",
     "context": "Green confirmation that the service account is correctly minimal.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6874,7 +6922,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_ESIGN_NUDGES_OFF_help": {
-    "source": "Hides the home-page e-sign setup and closure cards for everyone. Honest buttons, menu rows, and status lines stay.",
+    "source": "Hides the home-page e-sign setup and closure cards for everyone. Regular signing buttons, menu items, and status labels stay visible.",
     "context": "Admin settings help text for the nudge kill-switch.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6886,7 +6934,7 @@
     "zh-Hant": "machine"
   },
   "Admin.setupIntro": {
-    "source": "Guided, step-by-step configuration for each optional service — with a dry-run test where one applies. Once a service is set up, day-to-day tweaks live in Settings and Search.",
+    "source": "Guided, step-by-step configuration for each optional service, with a dry-run test where applicable. Once a service is set up, day-to-day tweaks live in Settings and Search.",
     "context": "Intro paragraph under the Setup tab.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6946,7 +6994,7 @@
     "zh-Hant": "machine"
   },
   "Admin.rules.statusDrift": {
-    "source": "The deployed rules differ from this app's — redeploy to restore them.",
+    "source": "The deployed rules differ from this app's. Redeploy to restore them.",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6964,7 +7012,7 @@
     "zh-Hant": "machine"
   },
   "Admin.rules.statusNoKey": {
-    "source": "Add a read-only rules key in Settings → Firebase to check the deployed rules automatically — or just deploy them below.",
+    "source": "Add a read-only rules key in Settings → Firebase to check the deployed rules automatically, or deploy them below.",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -6976,7 +7024,7 @@
     "zh-Hant": "machine"
   },
   "Admin.rules.statusKeyOverprivileged": {
-    "source": "Your saved rules key can WRITE rules or data. A stored key must be read-only — replace it with a Firebase Rules Viewer key (see below).",
+    "source": "Your saved rules key can write rules or data. A stored key must be read-only; replace it with a Firebase Rules Viewer key (see below).",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7006,7 +7054,7 @@
     "zh-Hant": "machine"
   },
   "Admin.rules.deployWarn": {
-    "source": "Paste a Firebase Rules Admin key below. It is used once for this deploy and is never saved to disk or logs. After deploying, delete or rotate that key in the Google Cloud console — a leaked deploy key could let someone weaken the rules that protect the ledger.",
+    "source": "Paste a Firebase Rules Admin key below. It is used once for this deploy and never saved to disk or logs. After deploying, delete or rotate that key in the Google Cloud console so a leaked key can't be used to weaken ledger security.",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7048,13 +7096,13 @@
     "zh-Hant": "machine"
   },
   "Admin.rules.howToViewer": {
-    "source": "Read-only checking (optional, saved): in Google Cloud console → IAM & Admin → Service Accounts, create an account, grant it ONLY the “Firebase Rules Viewer” role, add a JSON key, and paste it into Settings → Firebase → Rules viewer key. It can read the rules but never change them, so it's safe to store.",
+    "source": "Read-only checking (optional, saved): in Google Cloud console → IAM & Admin → Service Accounts, create an account, grant it only the “Firebase Rules Viewer” role, add a JSON key, and paste it into Settings → Firebase → Rules viewer key. It can read the rules without changing them, so it's safe to store.",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.rules.howToAdmin": {
-    "source": "Deploying (used once, not saved): create a second account with the “Firebase Rules Admin” role and a JSON key, paste it into the deploy box above, deploy, then delete the key. Keep these two roles separate — never give the saved key deploy power.",
+    "source": "Deploying (used once, not saved): create a second account with the “Firebase Rules Admin” role and a JSON key, paste it into the deploy box above, deploy, then delete the key. Keep these two roles separate, and never give the saved key deploy power.",
     "context": "Admin setup card for deploying/checking Firestore security rules (docs/ESIGN_DESIGN.md §9.2).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7084,7 +7132,7 @@
     "zh-Hant": "machine"
   },
   "Admin.wizardTestFailed": {
-    "source": "The test couldn't run — check the values and try again.",
+    "source": "The test couldn't run. Check the values and try again.",
     "context": "Error shown when the dry-run test request itself fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7187,7 +7235,7 @@
     "zh-Hant": "machine"
   },
   "Admin.wizard.ai.steps.provider.intro": {
-    "source": "Choose which backend reads receipts — OpenRouter or Google AI Studio.",
+    "source": "Choose which backend reads receipts: OpenRouter or Google AI Studio.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7218,7 +7266,7 @@
     "zh-Hant": "machine"
   },
   "Admin.wizard.firebase.blurb": {
-    "source": "Google sign-in — the identity layer the whole app sits on.",
+    "source": "Google sign-in for the app.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7284,7 +7332,7 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.push.mock": {
-    "source": "Mock mode — deliveries are recorded locally, no real sending.",
+    "source": "Mock mode: deliveries are recorded locally, with no real sending.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7294,7 +7342,7 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.push.vapidMissing": {
-    "source": "Web Push key is missing — devices can't be registered without it.",
+    "source": "Web Push key is missing. Devices can't be registered without it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7304,12 +7352,12 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.push.senderMissing": {
-    "source": "Sender ID is missing — add it so the browser can register for push.",
+    "source": "Sender ID is missing. Add it so the browser can register for push.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.push.saMissing": {
-    "source": "No sending credential yet — paste the service-account JSON.",
+    "source": "No sending credential yet. Paste the service-account JSON.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7325,12 +7373,12 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.push.scopeOk": {
-    "source": "The service account can send messages and nothing more — exactly right.",
+    "source": "The service account can only send messages.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.push.scopeBroad": {
-    "source": "This service account can do more than send messages. That weakens the e-sign security model — recreate it with only the custom messaging role.",
+    "source": "This service account can do more than send messages, which weakens the e-sign security model. Recreate it with only the custom messaging role.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7345,7 +7393,7 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.push.quietInvalid": {
-    "source": "Quiet hours couldn't be read — expected times like 21:30-08:00,sun:09:00-12:30.",
+    "source": "Quiet hours couldn't be read. Expected times like 21:30-08:00,sun:09:00-12:30.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7356,7 +7404,7 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.ai.providerInvalid": {
-    "source": "Unknown provider \"{provider}\" — choose OpenRouter or Google.",
+    "source": "Unknown provider “{provider}”. Choose OpenRouter or Google.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7367,17 +7415,17 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.ai.mock": {
-    "source": "Mock mode — receipt reading returns fixed sample data, no API calls.",
+    "source": "Mock mode: receipt reading returns fixed sample data, with no API calls.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.ai.keyMissing": {
-    "source": "{key} is missing — the model can't be reached without it.",
+    "source": "{key} is missing. The model can't be reached without it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.ai.callOk": {
-    "source": "The model answered in {ms} ms — key and model work.",
+    "source": "The model answered in {ms} ms. Key and model work.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7417,17 +7465,17 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.firebase.proxyBaseUrl": {
-    "source": "Public URL is set — the iPhone sign-in proxy can use it.",
+    "source": "Public URL is set, so the iPhone sign-in proxy can use it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.firebase.proxyNeedsBaseUrl": {
-    "source": "The iPhone sign-in proxy needs your public URL — set it, or turn the proxy off.",
+    "source": "The iPhone sign-in proxy needs your public URL. Set it, or turn the proxy off.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Admin.checks.search.mock": {
-    "source": "Mock mode — search uses recorded vectors, no endpoint call.",
+    "source": "Mock mode: search uses recorded vectors, with no endpoint call.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7442,7 +7490,7 @@
     "zh-Hant": "machine"
   },
   "Admin.checks.search.probeOk": {
-    "source": "Connected — {dim}-dimension vectors, {ms} ms.",
+    "source": "Connected ({dim}-dimension vectors, {ms} ms).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7593,7 +7641,7 @@
     "zh-Hant": "machine"
   },
   "Admin.fields_CANARY_help": {
-    "source": "Repaint the brand amber — logo badge, favicon, PWA and home-screen icons, app name, and theme color — so this non-production instance is unmistakable everywhere.",
+    "source": "Use the amber canary theme for the logo badge, favicon, PWA and home-screen icons, app name, and theme color so this non-production instance is easy to tell apart from production.",
     "context": "Admin settings help text for the CANARY toggle, describing what turning it on changes visually.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7604,7 +7652,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.subtitle": {
-    "source": "The list requesters pick from, and the descriptions that guide them. Church-wide.",
+    "source": "Church-wide list of budget categories and descriptions that guide requesters.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7614,12 +7662,12 @@
     "zh-Hant": "machine"
   },
   "Ministries.loadFailed": {
-    "source": "Couldn’t load the categories.",
+    "source": "Couldn't load the categories.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Ministries.saveFailed": {
-    "source": "Couldn’t save.",
+    "source": "Couldn't save.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7646,13 +7694,13 @@
     "zh-Hant": "machine"
   },
   "Ministries.defaultsLoaded": {
-    "source": "Loaded the built-in defaults — {added, plural, =0 {no new categories} one {# new category} other {# new categories}} added, {filled, plural, =0 {no blank descriptions} one {# blank description} other {# blank descriptions}} filled in. Review the changes, then save.",
+    "source": "Loaded the built-in defaults: {added, plural, =0 {no new categories} one {# new category} other {# new categories}} added, {filled, plural, =0 {no blank descriptions} one {# blank description} other {# blank descriptions}} filled in. Review the changes, then save.",
     "context": "Info banner after clicking 'Load defaults': reports the staged (unsaved) changes. {added} = new categories appended, {filled} = blank description fields filled with built-in guidance.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Ministries.defaultsNoop": {
-    "source": "Nothing to load — every built-in category is already in the list, and no blank description matched one.",
+    "source": "Nothing to load. Every built-in category is already in the list, and no blank description matched one.",
     "context": "Info banner after clicking 'Load defaults' when there was nothing to stage: every built-in category code already exists and no blank description had a built-in match.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7683,7 +7731,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.descriptionPlaceholder": {
-    "source": "Add a hint for requesters — it also guides the AI’s category suggestions…",
+    "source": "Add a hint for requesters (this also guides AI category suggestions)…",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7708,7 +7756,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.save": {
-    "source": "Save {count} change(s)",
+    "source": "Save {count, plural, one {# change} other {# changes}}",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7733,7 +7781,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.renameWarning": {
-    "source": "Renaming or recoding a category that’s already on claims won’t relabel those past rows — their printed value stays as it was. To retire one, archive it instead.",
+    "source": "Renaming or recoding a category that's already on claims won't relabel those past rows; their printed value stays as it was. To retire one, archive it instead.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7743,7 +7791,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.empty": {
-    "source": "No categories yet — add one to get started.",
+    "source": "No categories yet. Add one to get started.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7763,7 +7811,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.defaultApproverNone": {
-    "source": "No default — submitter chooses",
+    "source": "No default (submitter chooses)",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7778,7 +7826,7 @@
     "zh-Hant": "machine"
   },
   "Ministries.routesNobody": {
-    "source": "No holder here can approve yet — claims won't be pre-filled.",
+    "source": "No holder here can approve yet, so claims won't be pre-filled.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -7830,7 +7878,7 @@
     "zh-Hant": "machine"
   },
   "Search.searchFailed": {
-    "source": "Search didn't go through. Please try again.",
+    "source": "Search failed. Please try again.",
     "context": "Generic search failure line, shown above stale results which remain usable.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7860,7 +7908,7 @@
     "zh-Hant": "reviewed"
   },
   "Search.scopeDecidedHint": {
-    "source": "Claims you approved or rejected — not ones still waiting on you. Leave the search box empty to list them all.",
+    "source": "Claims you approved or rejected, not ones still waiting on you. Leave the search box empty to list them all.",
     "context": "Helper text under the decided scope, lowercase fragment: clarifies it excludes claims still waiting for a decision.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7956,19 +8004,19 @@
     "zh-Hant": "machine"
   },
   "Search.emptyBody": {
-    "source": "Try fewer or different words — exact wording was searched too.",
+    "source": "Try fewer or different words. Exact wording was searched too.",
     "context": "Empty-state body: suggests rewording; reassures that exact text was already tried.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Search.emptyPendingTitle": {
-    "source": "Nothing yet — still indexing",
+    "source": "Nothing yet (still indexing)",
     "context": "Empty-state headline when nothing matched BUT the caller's own items are still being indexed.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Search.pendingReceipts": {
-    "source": "{count, plural, one {1 of your receipts is still being added to search — usually ready in about a minute.} other {# of your receipts are still being added to search — usually ready in about a minute.}}",
+    "source": "{count, plural, one {1 of your receipts is still being added to search. It's usually ready in about a minute.} other {# of your receipts are still being added to search. They're usually ready in about a minute.}}",
     "context": "Freshness note: {count} of the caller's receipts are queued for indexing (~a minute).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7980,7 +8028,7 @@
     "zh-Hant": "machine"
   },
   "Search.pendingRebuild": {
-    "source": "Search is still indexing older items — about {count} to go.",
+    "source": "Search is still indexing older items (about {count} to go).",
     "context": "Freshness note during a full index rebuild; {count} is a rounded global figure.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -7998,7 +8046,7 @@
     "zh-Hant": "machine"
   },
   "Search.dateHint": {
-    "source": "Search matches descriptions, not dates — dates are shown on each result.",
+    "source": "Search matches descriptions, not dates. Dates are shown on each result.",
     "context": "Hint when the query contains a relative-date phrase (e.g. 上个月) but search cannot filter by date.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8022,7 +8070,7 @@
     "zh-Hant": "machine"
   },
   "Search.staleNote": {
-    "source": "Filters changed — search again to update.",
+    "source": "Filters changed. Search again to update.",
     "context": "Amber note appended to the annotation line when the query or Show/Where controls no longer match the displayed results; tells the user to press the Search button again. 'Filters' = the Show/Where controls and query.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8038,25 +8086,25 @@
     "zh-Hant": "machine"
   },
   "Search.viewOnlyCard": {
-    "source": "View only — you don’t have access to open this claim.",
+    "source": "View only. You don't have access to open this claim.",
     "context": "Caption on a search result card the viewer cannot open (team read grant covers the receipt, not the claim page).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Search.emptyDegradedBody": {
-    "source": "Descriptive search is temporarily unavailable and nothing matched the exact wording — try again shortly.",
+    "source": "Descriptive search is temporarily unavailable and nothing matched the exact wording. Try again shortly.",
     "context": "Empty-state body when the embedding backend is down AND nothing matched exactly — must not read as a plain 'no matches'.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Search.emptyTeamBrowse": {
-    "source": "Your teams have no receipts on submitted claims yet — new ones will appear here.",
+    "source": "Your teams have no receipts on submitted claims yet. New ones will appear here.",
     "context": "Empty-state body when browsing the team scope with an empty query and no team receipts exist yet.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Search.unavailableTitle": {
-    "source": "Search isn’t set up yet",
+    "source": "Search isn't set up yet",
     "context": "Title of the friendly card shown at /search while the backend is unconfigured. Short.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8078,7 +8126,7 @@
     "zh-Hant": "machine"
   },
   "Positions.authorityNote": {
-    "source": "A position is a routing label, not authority. Assigning someone here does not let them approve — they still need the Approver role, granted through the signature roster on the <link>Members</link> page.",
+    "source": "A position is a routing label, not authority. Assigning someone here doesn't let them approve; they still need the Approver role, granted through the signature roster on the <link>Members</link> page.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8103,7 +8151,7 @@
     "zh-Hant": "machine"
   },
   "Positions.save": {
-    "source": "Save {count} change(s)",
+    "source": "Save {count, plural, one {# change} other {# changes}}",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8138,7 +8186,7 @@
     "zh-Hant": "machine"
   },
   "Positions.empty": {
-    "source": "No positions yet — add one to set default approvers for your budget categories.",
+    "source": "No positions yet. Add one to set default approvers for your budget categories.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8272,7 +8320,7 @@
     "zh-Hant": "machine"
   },
   "Positions.deleteConfirmInUse": {
-    "source": "It is the default approver for {count, plural, one {# budget category} other {# budget categories}} — that default will be cleared.",
+    "source": "It is the default approver for {count, plural, one {# budget category} other {# budget categories}}. That default will be cleared.",
     "context": "Extra warning in the delete confirmation when the position is set as the default approver for one or more budget categories; deleting clears that default.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8349,13 +8397,13 @@
     "zh-Hant": "machine"
   },
   "Positions.routingNote": {
-    "source": "A claim that spans several budget categories pre-fills the approver from its largest-dollar category’s default; unavailable holders are skipped.",
+    "source": "A claim that spans several budget categories pre-fills the approver from its largest-dollar category's default; unavailable holders are skipped.",
     "context": "Info line in the Positions editor explaining how multi-category claims pick their pre-filled approver.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Positions.localizedNamesHint": {
-    "source": "Chinese names are optional — the English name is used where one is blank.",
+    "source": "Chinese names are optional. The English name is used where one is blank.",
     "context": "Tooltip on the Chinese name inputs: optional, English used when blank.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8367,7 +8415,7 @@
     "zh-Hant": "machine"
   },
   "Members.subtitle": {
-    "source": "Roles, positions, e-sign enrollment, and access for everyone in the church — managed in one place.",
+    "source": "Manage roles, positions, e-sign enrollment, and access for everyone in the church.",
     "context": "Subtitle under the Members page title.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8537,7 +8585,7 @@
     "zh-Hant": "machine"
   },
   "Members.keyDialogBody": {
-    "source": "Do this only when a device that could sign as them was lost or stolen. Everything they've already signed stays valid, but the key stops working everywhere — they'll set up signing again and get vouched back in person.",
+    "source": "Do this only when a device that could sign as them was lost or stolen. Everything they've already signed stays valid, but the key stops working everywhere. They'll need to set up signing again and be confirmed in person.",
     "context": "Confirm-dialog body explaining what revoking the signing key does. Old signatures stay valid.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8549,13 +8597,13 @@
     "zh-Hant": "machine"
   },
   "Members.statusRevokedHint": {
-    "source": "Their signing key was retired. To sign again they must set up signing afresh on their Profile and be vouched in person.",
+    "source": "Their signing key was retired. To sign again, they must set up signing from scratch on their profile and be confirmed in person.",
     "context": "Tooltip on the 'Key revoked' chip: what the member must do to sign again.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Members.statusNoneHint": {
-    "source": "They haven’t set up electronic signing. It starts from their own Profile page.",
+    "source": "They haven't set up electronic signing. It starts from their own Profile page.",
     "context": "Tooltip on the 'No e-sign yet' chip: enrollment starts from their own Profile.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8585,19 +8633,19 @@
     "zh-Hant": "machine"
   },
   "Members.selfVouchHint": {
-    "source": "You can confirm waiting members yourself — one scan each on the <link>Vouch</link> page.",
+    "source": "You can confirm waiting members yourself with one scan each on the <link>Vouch</link> page.",
     "context": "Shown to an ATTESTED officer when members are waiting for vouches. Officer-facing, so the 担保/擔保 register is correct here.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Members.selfVouchBlocked": {
-    "source": "Waiting members need an attested voucher — <link>set up signing</link> to confirm them yourself.",
+    "source": "Waiting members need an attested voucher. <link>Set up signing</link> to confirm them yourself.",
     "context": "Shown instead of selfVouchHint when the viewing officer is NOT attested themselves (role alone cannot vouch).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Members.awaitingDutyHint": {
-    "source": "Confirmed and holds a Position, but the approver role hasn't been granted yet — until it is, claims can't be routed to them. Grant it with the Role control on this row.",
+    "source": "Confirmed and holds a position, but the Approver role hasn't been granted yet, so claims can't be routed to them. Grant it with the Role control on this row.",
     "context": "Amber note on an attested member's row when they hold a Position but role is still member; names the adjacent Role control as the remedy.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8621,7 +8669,7 @@
     "zh-Hant": "machine"
   },
   "Members.prefersPaperHint": {
-    "source": "Record this after a real conversation — it stops the app's setup suggestions for this member. Paper is always fine.",
+    "source": "Record this after a real conversation to stop the app's setup suggestions for this member. Paper is always fine.",
     "context": "Tooltip on the prefers-paper button.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8633,7 +8681,7 @@
     "zh-Hant": "machine"
   },
   "Members.helpScriptPrivacy": {
-    "source": "Some members may have chosen paper in the app — they won't have told you. Ask first: “Want help setting up, or are you set with paper?” and record it here.",
+    "source": "Some members may have chosen paper in the app without telling you. Ask first: “Want help setting up, or are you set with paper?” and record it here.",
     "context": "First line of the in-person script: in-app declines are private, so the conversation must ask, never assume.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8645,13 +8693,13 @@
     "zh-Hant": "machine"
   },
   "Members.helpScriptSeniors": {
-    "source": "Seniors may need a hand with the Google sign-in step — plan a minute per person after the service.",
+    "source": "Seniors may need a hand with the Google sign-in step. Plan about a minute per person after the service.",
     "context": "Third line of the in-person script.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Members.helpScriptPaper": {
-    "source": "Paper remains completely fine. Early on, every confirmation goes through the few attested members — plan the after-service table accordingly.",
+    "source": "Paper is always fine. Early on, every confirmation goes through the few attested members, so plan the after-service table accordingly.",
     "context": "Fourth line of the in-person script.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8667,7 +8715,7 @@
     "zh-Hant": "machine"
   },
   "Teams.readOnlyNote": {
-    "source": "Team membership is view-only. Members can see, list, and search receipts on filed claims under the team's budget categories — they can't edit anything, and drafts stay private to their owners.",
+    "source": "Team membership is view-only. Members can see, list, and search receipts on filed claims under the team's budget categories, but they can't edit anything, and drafts stay private to their owners.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8692,7 +8740,7 @@
     "zh-Hant": "machine"
   },
   "Teams.save": {
-    "source": "Save {count} change(s)",
+    "source": "Save {count, plural, one {# change} other {# changes}}",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8717,7 +8765,7 @@
     "zh-Hant": "machine"
   },
   "Teams.empty": {
-    "source": "No teams yet — add one to share budget-category receipts with its members.",
+    "source": "No teams yet. Add one to share budget-category receipts with its members.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8747,7 +8795,7 @@
     "zh-Hant": "machine"
   },
   "Teams.noMinistries": {
-    "source": "No budget categories yet — members won't see anything until one is added.",
+    "source": "No budget categories yet. Members won't see anything until one is added.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -8792,7 +8840,7 @@
     "zh-Hant": "machine"
   },
   "Teams.archiveEndsAccess": {
-    "source": "Archiving ends every member’s read access when you save.",
+    "source": "Archiving ends every member's read access when you save.",
     "context": "Amber note under a team's Archived toggle: saving the archive ends members' read access.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8846,7 +8894,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.push.claimRejected.body": {
-    "source": "Tap to see the reviewer’s note.",
+    "source": "Tap to see the reviewer's note.",
     "context": "Push body inviting the tap; the reviewer's note itself NEVER appears on the lock screen.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8882,13 +8930,13 @@
     "zh-Hant": "machine"
   },
   "Notifications.push.deviceRequest.body": {
-    "source": "If this wasn’t you, review now.",
+    "source": "If this wasn't you, review now.",
     "context": "Security push body. 'review now' = open the app and look at the device request banner.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.push.selfTest.title": {
-    "source": "This is your test notification.",
+    "source": "This is your test notification",
     "context": "The test notification a user sends themselves from the profile card.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8930,25 +8978,25 @@
     "zh-Hant": "machine"
   },
   "Notifications.card.undo": {
-    "source": "Turn everything off anytime: Profile → Notifications → Off. This works even if your phone’s settings are wrong.",
+    "source": "Turn everything off anytime: Profile → Notifications → Off. This works even if your phone's settings are wrong.",
     "context": "THE taught undo sentence — opens the card and ends the soft-ask, verbatim in both places. 'Profile → Notifications → Off' quotes this app's own UI path.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.card.notConfigured": {
-    "source": "Push notifications aren’t set up for this deployment yet — an admin can enable them in Admin → Settings.",
+    "source": "Push notifications aren't set up for this deployment yet. An admin can enable them in Admin → Settings.",
     "context": "Muted note when the deployment has no push configured; points admins to Admin → Settings (quotes app UI names).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.card.loadFailed": {
-    "source": "Could not load your notification settings.",
+    "source": "Couldn't load your notification settings.",
     "context": "Error line when the settings fetch fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.card.saveFailed": {
-    "source": "Could not save that change.",
+    "source": "Couldn't save that change.",
     "context": "Error line when saving a toggle fails.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -8960,7 +9008,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.card.enableFailed": {
-    "source": "Could not turn notifications on — please try again.",
+    "source": "Couldn't turn notifications on. Please try again.",
     "context": "Error line when token registration fails after permission was granted.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9026,7 +9074,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.card.selfTestSent": {
-    "source": "Sent at {time} — did this device show it?",
+    "source": "Sent at {time}: did this device show it?",
     "context": "In-page confirmation after the test send; {time} is a localized clock time. The question makes the user verify the phone actually showed it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9050,7 +9098,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.categories.title": {
-    "source": "What you’ll be told about",
+    "source": "What you'll be told about",
     "context": "Heading above the per-category toggle rows. Short.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9110,7 +9158,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.categories.discreet.example": {
-    "source": "Lock-screen text hides names and outcomes — “An update on one of your claims”.",
+    "source": "Lock-screen text hides names and outcomes (e.g. “An update on one of your claims”).",
     "context": "Explains what discreet mode does and quotes the neutral preview text.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9134,25 +9182,25 @@
     "zh-Hant": "machine"
   },
   "Notifications.softAsk.noDuty": {
-    "source": "This doesn’t create a duty to respond faster — the badges in the app remain the official queue.",
+    "source": "This doesn't create a duty to respond faster. The badges in the app remain the official queue.",
     "context": "Reassurance for role-holders: enabling creates no obligation to answer faster. 'badges' = the red count dots in this app's navigation.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.softAsk.reassign": {
-    "source": "Owners can withdraw or reassign a signature request at any time — that is routine, not a judgment.",
+    "source": "Owners can withdraw or reassign a signature request anytime. That's routine, not a judgment.",
     "context": "Normalization line for approvers: vanished requests are routine workflow (withdrawal/reassignment), NEVER censure. Must not imply cause or blame.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.softAsk.shared": {
-    "source": "Is this a shared computer or a family tablet? Don’t turn notifications on here — or use discreet previews.",
+    "source": "Is this a shared computer or a family tablet? Don't turn notifications on here, or use discreet previews.",
     "context": "Warning line about shared computers / family tablets, pointing at discreet previews as the alternative.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.softAsk.promptHint": {
-    "source": "Next, your device asks permission — choose “Allow”.",
+    "source": "Next, your device will ask for permission. Choose “Allow”.",
     "context": "Line right before the native browser permission dialog; “Allow” quotes the OS button and must NOT be naturalized — keep the English word, optionally adding the Chinese beside it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9182,7 +9230,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.embedded.body": {
-    "source": "Notifications can’t be turned on inside this app (WeChat, Line…). Open Numbers in Safari or Chrome, then come back to this page.",
+    "source": "Notifications can't be turned on inside this app (WeChat, Line…). Open Numbers in Safari or Chrome, then come back to this page.",
     "context": "Explains to open the site in a real browser; 'WeChat, Line' are product names, keep recognizable (微信 / LINE fine).",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9224,13 +9272,13 @@
     "zh-Hant": "machine"
   },
   "Notifications.iosInstall.note": {
-    "source": "The installed app counts as a new device for signing — if you e-sign, approve it from here when it asks. If you stop partway, the app will remind you to finish; nothing is lost.",
+    "source": "The installed app counts as a new device for signing. If you e-sign, approve it from here when it asks. If you stop partway, the app will remind you to finish, and nothing is lost.",
     "context": "Reassurance: the installed app is a NEW signing device (typed-code approval will run), and abandoning mid-flow is safe/resumable.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.iosInstall.started": {
-    "source": "I’ve added it",
+    "source": "I've added it",
     "context": "Button the user taps after adding the icon. Short.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9242,19 +9290,19 @@
     "zh-Hant": "machine"
   },
   "Notifications.iosInstall.marked": {
-    "source": "Great — continue in the installed app.",
+    "source": "Continue in the installed app.",
     "context": "Confirmation after tapping 'I've added it' — continue inside the installed app.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.iosOld.body": {
-    "source": "This iPhone’s software is too old for web notifications — iOS 16.4 or later is required.",
+    "source": "This iPhone's software is too old for web notifications. iOS 16.4 or later is required.",
     "context": "Honest dead-end for iOS 15 and older; no workaround exists.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Notifications.unsupported.body": {
-    "source": "This browser can’t receive push notifications.",
+    "source": "This browser can't receive push notifications.",
     "context": "Honest dead-end for browsers without the Push API.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9272,7 +9320,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.denied.ios": {
-    "source": "Remove the app icon from your Home Screen and add it again (Share → “Add to Home Screen”), then choose Allow when asked. Removing the icon also removes this device’s signing key — you’ll approve this device again afterwards.",
+    "source": "Remove the app icon from your Home Screen and add it again (Share → “Add to Home Screen”), then choose “Allow” when asked. Removing the icon also removes this device's signing key, so you'll need to approve this device again afterward.",
     "context": "iOS recovery: remove + re-add the Home Screen icon (the honest path — there is no settings toggle before first grant). Warns the signing key resets. “Add to Home Screen” quotes iOS chrome.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9290,7 +9338,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.runtime.resumeBody": {
-    "source": "Finish setting up notifications — you’re almost there.",
+    "source": "Finish setting up notifications. You're almost there.",
     "context": "Banner text resuming the abandoned iPhone setup. Encouraging, short.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9314,7 +9362,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.runtime.openWhenReady": {
-    "source": "A notification arrived — open it when you’re ready (your receipts are still processing).",
+    "source": "A notification arrived. Open it when you're ready (your receipts are still processing).",
     "context": "Toast shown when a notification arrives while receipts are mid-extraction: we refuse to navigate away; parenthetical explains why.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9338,7 +9386,7 @@
     "zh-Hant": "machine"
   },
   "Notifications.activity.subtitle": {
-    "source": "Approvals, payments, and signing requests — the same updates sent as notifications, gathered here.",
+    "source": "Approvals, payments, and signing requests. The same updates sent as notifications are gathered here.",
     "context": "Subtitle under the Recent activity page heading, explaining what the list contains.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
@@ -9355,7 +9403,7 @@
     "zh-Hant": "machine"
   },
   "Connections.subtitle": {
-    "source": "Connect an AI assistant (like Claude or ChatGPT) to Numbers. Each connection is a token you control — pick exactly what it may do, and revoke it anytime. Connections can never sign, submit, or approve.",
+    "source": "Connect an AI assistant (like Claude or ChatGPT) to Numbers. Each connection uses a token you control: pick exactly what it can do, and revoke it anytime. Connections can never sign, submit, or approve.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9395,7 +9443,7 @@
     "zh-Hant": "machine"
   },
   "Connections.scopesLabel": {
-    "source": "What may this connection do?",
+    "source": "What can this connection do?",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9560,12 +9608,12 @@
     "zh-Hant": "machine"
   },
   "Connections.scopeHint.catalogDraft": {
-    "source": "Proposals are reviewed on Proposed Changes; nothing changes until a human applies it.",
+    "source": "Proposals are reviewed on Proposed changes; nothing changes until a human applies it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Connections.scopeHint.feedbackRead": {
-    "source": "Admin only — reports can contain personal details.",
+    "source": "Admin only: reports can contain personal details.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9585,7 +9633,7 @@
     "zh-Hant": "machine"
   },
   "CatalogDrafts.subtitle": {
-    "source": "Catalog edits your AI assistant staged for review. Applying performs the change and is audited; discarding drops it. Nothing here has changed the catalogs yet.",
+    "source": "Catalog edits your AI assistant staged for review. Applying saves the change and records it in the audit log; discarding drops it. Nothing here has changed the catalogs yet.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9695,7 +9743,7 @@
     "zh-Hant": "machine"
   },
   "CatalogDrafts.staleGone": {
-    "source": "This {entity} was deleted since the change was proposed — discard it.",
+    "source": "This {entity} was deleted since the change was proposed. Discard it.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9705,7 +9753,7 @@
     "zh-Hant": "machine"
   },
   "CatalogDrafts.cantApply": {
-    "source": "Can’t apply",
+    "source": "Can't apply",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9715,7 +9763,7 @@
     "zh-Hant": "machine"
   },
   "Feedback.subtitle": {
-    "source": "Tap what happened — you don't have to type.",
+    "source": "Tap what happened. You don't have to type.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9765,7 +9813,7 @@
     "zh-Hant": "machine"
   },
   "Feedback.sensitiveNote": {
-    "source": "On this screen we keep to the basics — other people's information is never included.",
+    "source": "On this screen we keep to the basics. Other people's information is never included.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9780,12 +9828,12 @@
     "zh-Hant": "machine"
   },
   "Feedback.rateLimited": {
-    "source": "You've sent a lot of reports just now — please try again in a little while.",
+    "source": "You've sent a lot of reports just now. Please try again in a little while.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
   "Feedback.thanksTitle": {
-    "source": "Got it — thank you!",
+    "source": "Got it, thank you!",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9795,7 +9843,7 @@
     "zh-Hant": "machine"
   },
   "Feedback.queuedBody": {
-    "source": "You're offline — we saved it and will send it when you're back online.",
+    "source": "You're offline. We saved your report and will send it when you're back online.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9905,7 +9953,7 @@
     "zh-Hant": "machine"
   },
   "Feedback.screenshotFailed": {
-    "source": "Couldn't capture a screenshot — you can still send without one.",
+    "source": "Couldn't capture a screenshot. You can still send without one.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   },
@@ -9961,54 +10009,6 @@
   },
   "PwaInstall.description": {
     "source": "Install Numbers for quick receipt capture and push notifications.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Claims.allArchived": {
-    "source": "All your claims are archived.",
-    "context": "Claims page: shown in place of the main list when every claim is in the Archived section below.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Claims.archivedSection": {
-    "source": "Archived ({count})",
-    "context": "Claims page: heading of the collapsed section holding claims the user archived after turning in the paper form. count = number of claims.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.archive": {
-    "source": "Archive",
-    "context": "Action-bar button on a printed (generated) claim, beside Revert to draft; a verb: move the finished claim out of the main list. Reversible, deletes nothing. Same term as Claims.archivedSection.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.unarchive": {
-    "source": "Unarchive",
-    "context": "Action-bar button that replaces Review.archive on an archived claim; a verb: put it back in the main claims list.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.archivedPill": {
-    "source": "Archived",
-    "context": "One-word pill beside the claim's status pill: the user archived this claim. Same term as Claims.archivedSection.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.archivedHint": {
-    "source": "Archived. It stays on file, out of your main claims list.",
-    "context": "Action-bar hint on an archived claim, replaces Review.generatedFrozen: nothing was deleted, it just moved out of the main list.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Review.archiveFailed": {
-    "source": "Couldn’t update the archive setting",
-    "context": "Fallback error when archiving OR unarchiving a claim fails.",
-    "zh-Hans": "machine",
-    "zh-Hant": "machine"
-  },
-  "Errors.onlyGeneratedArchivable": {
-    "source": "Only claims marked “Ready to submit” can be archived",
-    "context": "409 error when archiving a draft or e-signed claim. Quotes the Common.status.generated label verbatim.",
     "zh-Hans": "machine",
     "zh-Hant": "machine"
   }
