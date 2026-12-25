@@ -320,7 +320,7 @@ test("submit ceremony: disabled-button hints walk the signer forward; Escape clo
   await expect(bob.page.locator('[data-testid="typed-name"]')).toHaveValue("Bob Chen");
   await bob.page.getByTestId("sign-submit").locator("..").click();
   await expect(bob.page.locator('[data-testid="submit-place-hint"]')).toHaveText(
-    "Tick the agreement box first."
+    "Check the agreement box first."
   );
   await bob.page.check('[data-testid="intent-checkbox"]');
   // Every requirement satisfied: the hint retires and the button arms.
