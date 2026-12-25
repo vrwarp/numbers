@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { CLICK_ROUTE_PREFIXES } from "@/lib/notifications/catalog";
 
 export const runtime = "nodejs";
@@ -105,13 +106,20 @@ self.addEventListener("notificationclick", function (event) {
 `;
 }
 
-export async function GET() {
-  return new Response(swSource(), {
-    headers: {
-      "content-type": "text/javascript; charset=utf-8",
-      // §7.0: the browser byte-compares on registration/navigation/push/24h —
-      // no-cache keeps that comparison honest, so SW fixes ship immediately.
-      "cache-control": "no-cache",
-    },
-  });
+const SW_SOURCE = swSource();
+const SW_ETAG = `"${createHash("sha256").update(SW_SOURCE).digest("base64url").slice(0, 27)}"`;
+
+export async function GET(req: Request) {
+  const headers = {
+    "content-type": "text/javascript; charset=utf-8",
+    // §7.0: the browser byte-compares on registration/navigation/push/24h —
+    // no-cache keeps that comparison honest, so SW fixes ship immediately.
+    // The ETag makes each of those re-validations a bodyless 304.
+    "cache-control": "no-cache",
+    etag: SW_ETAG,
+  };
+  const known = (req.headers.get("if-none-match") ?? "")
+    .split(",")
+    .some((tag) => tag.trim().replace(/^W\//, "") === SW_ETAG);
+  return known ? new Response(null, { status: 304, headers }) : new Response(SW_SOURCE, { headers });
 }

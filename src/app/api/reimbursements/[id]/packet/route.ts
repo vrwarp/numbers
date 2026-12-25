@@ -17,7 +17,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   return handleApi(async () => {
     const userId = await requireUserId();
     const { id } = await ctx.params;
-    const claim = await prisma.reimbursement.findUnique({ where: { id } });
+    const claim = await prisma.reimbursement.findUnique({
+      where: { id },
+      select: {
+        userId: true,
+        approverUserId: true,
+        status: true,
+        packetSha256: true,
+        approvedPacketSha256: true,
+      },
+    });
     if (!claim) throw new ApiError(404, "Claim not found");
     await claimAccessRole(claim, userId);
 
@@ -43,7 +52,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const bytes = await readStoredFile(relPath).catch(() => {
       throw new ApiError(404, "Packet not found");
     });
-    return new NextResponse(new Uint8Array(bytes), {
+    return new NextResponse(bytes as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="cfcc-reimbursement-${id}.pdf"`,

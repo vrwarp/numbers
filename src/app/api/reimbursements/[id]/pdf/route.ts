@@ -24,7 +24,14 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
       where: { id, userId },
       include: {
         lineItems: { orderBy: { sortOrder: "asc" } },
-        receipts: { include: { receipt: true } },
+        receipts: {
+          select: {
+            receiptId: true,
+            receipt: {
+              select: { filePath: true, mimeType: true, originalName: true, note: true },
+            },
+          },
+        },
         user: { select: { fullName: true, mailingAddress: true, email: true } },
       },
     });
@@ -99,7 +106,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     // Content is frozen at generation → index immediately (§5.2).
     enqueueClaimEmbeddingNow(id, userId);
 
-    return new NextResponse(new Uint8Array(pdfBytes), {
+    return new NextResponse(pdfBytes as Uint8Array<ArrayBuffer>, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="cfcc-reimbursement-${id}.pdf"`,

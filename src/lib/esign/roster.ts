@@ -81,6 +81,15 @@ export function replayRoster(
 ): RosterTimeline {
   const anomalies: RosterTimeline["anomalies"] = [];
   const members: RosterMember[] = [];
+  // `members` indexed by key and by uid, each list in `members` order: every
+  // event looks its signer and subject up, so scanning would be quadratic.
+  const byKey = new Map<string, RosterMember[]>();
+  const byUid = new Map<string, RosterMember[]>();
+  const addMember = (m: RosterMember) => {
+    members.push(m);
+    byKey.set(m.publicKey, [...(byKey.get(m.publicKey) ?? []), m]);
+    byUid.set(m.uid, [...(byUid.get(m.uid) ?? []), m]);
+  };
   const pending = new Map<
     string,
     { subject: AttestAction["subject"]; voucherUids: Set<string>; vouchers: Voucher[] }
@@ -99,12 +108,11 @@ export function replayRoster(
     throw new Error("Roster genesis is missing or not self-signed by the root key");
   }
   const root = { uid: g.root.uid, name: g.root.name, email: g.root.email, publicKey: g.root.publicKey };
-  members.push({ ...g.root, attestedAtMs: genesis.createdAtMs, vouchedBy: [] });
+  addMember({ ...g.root, attestedAtMs: genesis.createdAtMs, vouchedBy: [] });
 
   const memberAt = (publicKey: string, tMs: number): RosterMember | undefined => {
-    return members.find(
+    return byKey.get(publicKey)?.find(
       (m) =>
-        m.publicKey === publicKey &&
         m.attestedAtMs <= tMs &&
         (m.revokedAtMs === undefined || m.revokedAtMs > tMs)
     );
@@ -148,7 +156,7 @@ export function replayRoster(
         bad("the root key is fixed by genesis — it cannot be re-vouched");
         continue;
       }
-      if (members.some((m) => m.publicKey === a.subject.publicKey && m.revokedAtMs === undefined)) {
+      if (byKey.get(a.subject.publicKey)?.some((m) => m.revokedAtMs === undefined)) {
         continue; // already attested — extra vouches are harmless
       }
       const existing = pending.get(a.subject.publicKey);
@@ -181,10 +189,10 @@ export function replayRoster(
         // this same instant (forward-only: everything they signed before
         // stands). This IS the lost-everything recovery path — re-vouch next
         // Sunday, no admin required.
-        for (const m of members) {
-          if (m.uid === entry.subject.uid && m.revokedAtMs === undefined) m.revokedAtMs = t;
+        for (const m of byUid.get(entry.subject.uid) ?? []) {
+          if (m.revokedAtMs === undefined) m.revokedAtMs = t;
         }
-        members.push({ ...entry.subject, attestedAtMs: t, vouchedBy: entry.vouchers });
+        addMember({ ...entry.subject, attestedAtMs: t, vouchedBy: entry.vouchers });
         pending.delete(a.subject.publicKey);
       }
       continue;
@@ -226,8 +234,8 @@ export function replayRoster(
     }
     if (a.t === "REVOKE_KEY") {
       let hit = false;
-      for (const m of members) {
-        if (m.publicKey === a.publicKey && m.revokedAtMs === undefined) {
+      for (const m of byKey.get(a.publicKey) ?? []) {
+        if (m.revokedAtMs === undefined) {
           m.revokedAtMs = t;
           hit = true;
         }

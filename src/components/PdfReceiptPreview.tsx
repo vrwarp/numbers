@@ -18,9 +18,11 @@ export function usePdfPreviewManifest(receiptId: string) {
   useEffect(() => {
     if (!receiptId) return;
     let cancelled = false;
+    // A first render can take seconds; closing the preview frees its connection.
+    const abort = new AbortController();
     setManifest(null);
     setFailed(false);
-    fetch(`/api/receipts/${receiptId}/preview`)
+    fetch(`/api/receipts/${receiptId}/preview`, { signal: abort.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("preview failed");
         const m = (await res.json()) as PdfPreviewManifest;
@@ -31,6 +33,7 @@ export function usePdfPreviewManifest(receiptId: string) {
       });
     return () => {
       cancelled = true;
+      abort.abort();
     };
   }, [receiptId]);
   return { manifest, failed };
@@ -39,6 +42,11 @@ export function usePdfPreviewManifest(receiptId: string) {
 export function pdfPreviewPageUrl(receiptId: string, page: number): string {
   return `/api/receipts/${receiptId}/preview?page=${page}`;
 }
+
+/** Letter-shaped placeholder until a page image reports its own ratio. Without
+ *  it unloaded pages are 0px tall, so every page counts as near the viewport
+ *  and loading="lazy" downloads all of them at once. */
+export const PDF_PAGE_STYLE = { aspectRatio: "auto 17 / 22" };
 
 /**
  * Inline preview of a PDF receipt: one <img> per rendered page (mobile
@@ -85,7 +93,9 @@ export default function PdfReceiptPreview({
               src={pdfPreviewPageUrl(receiptId, i + 1)}
               alt={t("pageAlt", { page: i + 1 })}
               loading="lazy"
+              decoding="async"
               className="w-full"
+              style={PDF_PAGE_STYLE}
               data-testid={i === 0 ? `pdf-preview-${receiptId}` : undefined}
             />
           ))}

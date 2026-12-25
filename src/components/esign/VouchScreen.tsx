@@ -65,6 +65,8 @@ function VouchInner() {
 
   useEffect(() => {
     void (async () => {
+      const pendingLoad = encoded ? null : fetch("/api/esign/pending");
+      pendingLoad?.catch(() => {}); // awaited below, but the env may fail first
       try {
         const loaded = await loadEnv();
         setEnv(loaded);
@@ -75,9 +77,9 @@ function VouchInner() {
             setSubject(s);
             setFingerprint(await keyFingerprint(s.publicKey));
           }
-        } else {
+        } else if (pendingLoad) {
           // Manual path: list enrollment candidates awaiting vouches.
-          const res = await fetch("/api/esign/pending");
+          const res = await pendingLoad;
           if (res.ok) setPending(((await res.json()).pending ?? []) as VouchSubject[]);
         }
       } catch (err) {

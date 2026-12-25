@@ -39,3 +39,26 @@ export function storeQueryVector(key: string, vector: Float32Array): void {
     m.delete(oldest);
   }
 }
+
+const inFlight = new Map<string, Promise<Float32Array>>();
+
+/** The query's vector: cached, or shared with an identical search already
+ *  embedding it (a filter tweak re-submits the same query mid-embed), else
+ *  computed. Failures are never cached. */
+export function queryVector(
+  key: string,
+  embed: () => Promise<Float32Array>
+): Promise<Float32Array> {
+  const hit = cachedQueryVector(key);
+  if (hit) return Promise.resolve(hit);
+  const running = inFlight.get(key);
+  if (running) return running;
+  const started = embed()
+    .then((vector) => {
+      storeQueryVector(key, vector);
+      return vector;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, started);
+  return started;
+}

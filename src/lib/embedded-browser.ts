@@ -37,3 +37,14 @@ export function isStandaloneDisplay(): boolean {
   const iosStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
   return displayStandalone || iosStandalone;
 }
+
+/** Run app-wide background work once hydration and first paint are out of the
+ *  way (WebKit has no requestIdleCallback). Returns a cancel function. */
+export function whenIdle(run: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(run, { timeout: 4000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = setTimeout(run, 1500);
+  return () => clearTimeout(id);
+}

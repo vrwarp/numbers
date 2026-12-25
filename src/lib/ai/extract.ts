@@ -82,6 +82,20 @@ export interface ExtractOptions {
   quotaMaxRetries?: number;
 }
 
+async function loadDocument(receipt: ReceiptInput): Promise<ProviderDocument> {
+  try {
+    const data = await readStoredFile(receipt.filePath);
+    return {
+      mimeType: receipt.mimeType,
+      originalName: receipt.originalName,
+      base64: data.toString("base64"),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "read error";
+    throw new Error(`Could not read receipt file: ${msg}`);
+  }
+}
+
 /**
  * Make one provider call, but first wait for a slot in the process-wide RPM
  * budget, and on a quota/rate-limit rejection wait out the cooldown and retry.
@@ -93,7 +107,6 @@ function callProviderThrottled(
   apiKey: string,
   model: string,
   prompt: string,
-  doc: ProviderDocument,
   receipt: ReceiptInput,
   onEvent?: ExtractionEventHandler,
   opts?: ExtractOptions
@@ -101,7 +114,9 @@ function callProviderThrottled(
   return withQuotaRetry(
     async () => {
       await acquireRateSlot();
-      return callProvider(provider, apiKey, model, prompt, doc);
+      // Read the file only once cleared to send it: a throttled or cooling-down
+      // claim can wait minutes, and must not hold multi-MB documents meanwhile.
+      return callProvider(provider, apiKey, model, prompt, await loadDocument(receipt));
     },
     {
       maxRetries: opts?.quotaMaxRetries ?? quotaMaxRetries(),
@@ -192,14 +207,6 @@ export async function extractReceipt(
     throw new ExtractionError(msg, failMeta(null));
   }
 
-  let data: Buffer;
-  try {
-    data = await readStoredFile(receipt.filePath);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "read error";
-    throw new ExtractionError(`Could not read receipt file: ${msg}`, failMeta(null));
-  }
-
   let text: string;
   try {
     text = await callProviderThrottled(
@@ -207,11 +214,6 @@ export async function extractReceipt(
       apiKey,
       model,
       prompt,
-      {
-        mimeType: receipt.mimeType,
-        originalName: receipt.originalName,
-        base64: data.toString("base64"),
-      },
       receipt,
       onEvent,
       opts

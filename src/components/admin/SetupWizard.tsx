@@ -26,10 +26,12 @@ const STATUS_ICON: Record<Check["status"], string> = { ok: "✓", warn: "!", fai
 export default function SetupWizard({
   wizard,
   onClose,
+  onSaving,
   onConfigured,
 }: {
   wizard: Wizard;
   onClose: () => void;
+  onSaving: () => void;
   onConfigured: () => void;
 }) {
   const t = useTranslations("Admin");
@@ -162,6 +164,7 @@ export default function SetupWizard({
   // Persist only the current step's fields, then advance (or finish).
   async function saveAndNext() {
     if (!step || !fields) return;
+    onSaving();
     setSaving(true);
     setError(null);
     try {

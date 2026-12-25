@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { PWAInstallElement } from "@khmyznikov/pwa-install";
-import { isEmbeddedBrowser, isStandaloneDisplay } from "@/lib/embedded-browser";
+import { isEmbeddedBrowser, isStandaloneDisplay, whenIdle } from "@/lib/embedded-browser";
 import {
   PWA_INSTALL_EVENT,
   setPwaInstallAvailable,
@@ -23,6 +23,9 @@ export default function PwaInstallRuntime({ themeColor }: { themeColor: string }
   const t = useTranslations("PwaInstall");
   const ref = useRef<PWAInstallElement | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const earlyPrompt = useRef<Event | null>(null);
+  const earlyOpen = useRef<OpenPwaInstallDetail | null>(null);
+  const stopEarly = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (isStandaloneDisplay() || isEmbeddedBrowser()) {
@@ -30,15 +33,40 @@ export default function PwaInstallRuntime({ themeColor }: { themeColor: string }
       return;
     }
     let cancelled = false;
-    import("@khmyznikov/pwa-install")
-      .then(() => {
-        if (!cancelled) setLoaded(true);
-      })
-      .catch(() => {
-        // Progressive enhancement: ignore load failure silently.
-      });
+    let started = false;
+    const load = () => {
+      if (started) return;
+      started = true;
+      import("@khmyznikov/pwa-install")
+        .then(() => {
+          if (!cancelled) setLoaded(true);
+        })
+        .catch(() => {
+          // Progressive enhancement: ignore load failure silently.
+        });
+    };
+    // The browser fires this once, usually before the library is up — hold it.
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      earlyPrompt.current = e;
+    };
+    // A surface asked for the dialog before the idle load: load now, then open.
+    const onEarlyOpen = (e: Event) => {
+      earlyOpen.current = (e as CustomEvent<OpenPwaInstallDetail>).detail || {};
+      load();
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener(PWA_INSTALL_EVENT, onEarlyOpen);
+    stopEarly.current = () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener(PWA_INSTALL_EVENT, onEarlyOpen);
+    };
+    // The library is ~160 KB of JS nobody needs during first paint.
+    const cancelIdle = whenIdle(load);
     return () => {
       cancelled = true;
+      cancelIdle();
+      stopEarly.current();
     };
   }, []);
 
@@ -58,15 +86,29 @@ export default function PwaInstallRuntime({ themeColor }: { themeColor: string }
     const onSuccess = () => {
       setPwaInstallAvailable(false);
     };
-    const onOpen = (e: Event) => {
-      const detail = (e as CustomEvent<OpenPwaInstallDetail>).detail || {};
+    const show = (detail: OpenPwaInstallDetail) => {
       el.manualHowTo = Boolean(detail.howTo);
       el.showDialog(Boolean(detail.force));
+    };
+    const onOpen = (e: Event) => {
+      show((e as CustomEvent<OpenPwaInstallDetail>).detail || {});
     };
 
     el.addEventListener("pwa-install-available-event", onAvailable);
     el.addEventListener("pwa-install-success-event", onSuccess);
     window.addEventListener(PWA_INSTALL_EVENT, onOpen);
+
+    stopEarly.current();
+    if (earlyPrompt.current) {
+      el.externalPromptEvent = earlyPrompt.current as typeof el.externalPromptEvent;
+      earlyPrompt.current = null;
+    }
+    if (earlyOpen.current) {
+      const detail = earlyOpen.current;
+      earlyOpen.current = null;
+      // The element hides its own dialog while initializing (manual mode).
+      void el.updateComplete.then(() => show(detail));
+    }
 
     return () => {
       el.removeEventListener("pwa-install-available-event", onAvailable);

@@ -8,16 +8,25 @@
  */
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import OverviewTab from "./OverviewTab";
-import ChurchContextTab from "./ChurchContextTab";
-import SetupTab from "./SetupTab";
-import SettingsTab from "./SettingsTab";
-import UsageTab from "./UsageTab";
-import LogsTab from "./LogsTab";
-import MembersTab from "./MembersTab";
-import SearchIndexTab from "./SearchIndexTab";
-import FeedbackTab from "./FeedbackTab";
+
+function TabLoading() {
+  const t = useTranslations("Admin");
+  return <p className="text-sm text-stone-400">{t("loading")}</p>;
+}
+
+// Only Overview shows on arrival; the rest load on first open, so a visit
+// doesn't download the e-sign client (Members) or the editors it never opens.
+const ChurchContextTab = dynamic(() => import("./ChurchContextTab"), { loading: TabLoading });
+const SetupTab = dynamic(() => import("./SetupTab"), { loading: TabLoading });
+const SettingsTab = dynamic(() => import("./SettingsTab"), { loading: TabLoading });
+const UsageTab = dynamic(() => import("./UsageTab"), { loading: TabLoading });
+const LogsTab = dynamic(() => import("./LogsTab"), { loading: TabLoading });
+const MembersTab = dynamic(() => import("./MembersTab"), { loading: TabLoading });
+const SearchIndexTab = dynamic(() => import("./SearchIndexTab"), { loading: TabLoading });
+const FeedbackTab = dynamic(() => import("./FeedbackTab"), { loading: TabLoading });
 
 const TABS = [
   "overview",

@@ -89,11 +89,30 @@ export default function PanZoomImage({
 }) {
   // Zoom strings already exist for the full-screen viewer — same verbs here.
   const t = useTranslations("Viewer");
-  const [view, setViewState] = useState<View>({ scale: 1, tx: 0, ty: 0 });
-  const viewRef = useRef(view);
+  // The camera lives in a ref and is written straight to the <img> transform,
+  // so a pan or fling frame costs no React render; only the scale is state,
+  // because the buttons, preset glyph, and cursor derive from it.
+  const viewRef = useRef<View>({ scale: 1, tx: 0, ty: 0 });
+  const [scale, setScale] = useState(1);
+  const paintRaf = useRef<number | null>(null);
+  const paint = () => {
+    if (paintRaf.current != null) cancelAnimationFrame(paintRaf.current);
+    paintRaf.current = null;
+    const v = viewRef.current;
+    if (imgRef.current) {
+      imgRef.current.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.scale})`;
+    }
+    setScale(v.scale);
+  };
   const setView = (next: View) => {
     viewRef.current = next;
-    setViewState(next);
+    paint();
+  };
+  /** For pointer moves: several can land in one frame (one per finger), so
+   *  coalesce the paint. The ref is current immediately either way. */
+  const setViewSoon = (next: View) => {
+    viewRef.current = next;
+    if (paintRaf.current == null) paintRaf.current = requestAnimationFrame(paint);
   };
 
   // Measured geometry (stage window + image layout + fit bounds); null until
@@ -102,6 +121,16 @@ export default function PanZoomImage({
   const [frame, setFrameState] = useState<Frame | null>(null);
   const frameRef = useRef<Frame | null>(null);
   const setFrame = (f: Frame) => {
+    const prev = frameRef.current;
+    // An image load reports the same geometry twice (onLoad + ResizeObserver).
+    if (
+      prev &&
+      prev.box.width === f.box.width &&
+      prev.box.height === f.box.height &&
+      prev.content.height === f.content.height
+    ) {
+      return;
+    }
     frameRef.current = f;
     setFrameState(f);
   };
@@ -175,7 +204,14 @@ export default function PanZoomImage({
     if (flingRaf.current != null) cancelAnimationFrame(flingRaf.current);
     flingRaf.current = null;
   }
-  useEffect(() => cancelFling, []);
+  useEffect(
+    () => () => {
+      cancelFling();
+      if (paintRaf.current != null) cancelAnimationFrame(paintRaf.current);
+      paintRaf.current = null;
+    },
+    []
+  );
 
   /** Decay a released drag's velocity, feeding the same pan+chain path each
    *  frame so the fling crosses the image/page boundary just like the finger
@@ -193,8 +229,11 @@ export default function PanZoomImage({
       const cur = viewRef.current;
       const { view, overflowY } = panStepIn(f, cur, vx * dt, vy * dt);
       const moved = view.tx !== cur.tx || view.ty !== cur.ty;
-      if (moved) setView(view);
+      viewRef.current = view;
+      // Scroll before painting: reading scrollTop after the transform write
+      // would force a style recalc every frame.
       const unconsumed = overflowY ? chainScroll(overflowY) : 0;
+      if (moved) paint();
       const decay = Math.exp(-dt / FLING_DECAY_TAU_MS);
       vx *= decay;
       vy *= decay;
@@ -220,7 +259,6 @@ export default function PanZoomImage({
     gesture.current = "pan";
     panLast.current = { x: clientX, y: clientY };
     scrollParents.current = scrollableAncestors(boxRef.current);
-    setDragging(true);
   }
 
   function toggleZoomAt(clientX: number, clientY: number) {
@@ -251,6 +289,8 @@ export default function PanZoomImage({
       panMoved.current = 0;
       flingSamples.current = [{ t: performance.now(), x: e.clientX, y: e.clientY }];
       beginPan(e.clientX, e.clientY);
+      // Only drives the cursor — don't render twice per touch for it.
+      if (e.pointerType !== "touch") setDragging(true);
     }
   }
 
@@ -264,7 +304,7 @@ export default function PanZoomImage({
       const r = stageRect();
       if (!r) return;
       const m = midpoint();
-      setView(pinchViewIn(f, pinchStart.current, m.x - r.left, m.y - r.top, pointerDist()));
+      setViewSoon(pinchViewIn(f, pinchStart.current, m.x - r.left, m.y - r.top, pointerDist()));
     } else if (gesture.current === "pan") {
       const cur = viewRef.current;
       const dx = e.clientX - panLast.current.x;
@@ -278,7 +318,7 @@ export default function PanZoomImage({
       }
       const { view, overflowY } = panStepIn(f, cur, dx, dy);
       // Skip the render when nothing moved (pure scroll-through on a fitted image).
-      if (view.tx !== cur.tx || view.ty !== cur.ty || view.scale !== cur.scale) setView(view);
+      if (view.tx !== cur.tx || view.ty !== cur.ty || view.scale !== cur.scale) setViewSoon(view);
       if (overflowY) chainScroll(overflowY);
     }
   }
@@ -330,7 +370,7 @@ export default function PanZoomImage({
   };
 
   // The preset a press will apply — also what the button's glyph/label show.
-  const target = frame ? nextPreset(frame.box, frame.content, view.scale) : null;
+  const target = frame ? nextPreset(frame.box, frame.content, scale) : null;
 
   const applyPreset = () => {
     cancelFling();
@@ -346,8 +386,8 @@ export default function PanZoomImage({
   // Grab cursor only when there is actually something to drag.
   const pannable =
     frame != null &&
-    (frame.content.width * view.scale > frame.box.width + 0.5 ||
-      frame.content.height * view.scale > frame.box.height + 0.5);
+    (frame.content.width * scale > frame.box.width + 0.5 ||
+      frame.content.height * scale > frame.box.height + 0.5);
 
   const ctrlBtn =
     "flex h-8 w-8 items-center justify-center rounded-full text-base leading-none text-white transition-colors hover:bg-white/20 disabled:opacity-40";
@@ -362,7 +402,7 @@ export default function PanZoomImage({
           type="button"
           className={ctrlBtn}
           onClick={() => zoomByButton(1 / ZOOM_STEP)}
-          disabled={!frame || view.scale <= frame.minScale + 0.001}
+          disabled={!frame || scale <= frame.minScale + 0.001}
           aria-label={t("zoomOut")}
           title={t("zoomOut")}
         >
@@ -372,7 +412,7 @@ export default function PanZoomImage({
           type="button"
           className={ctrlBtn}
           onClick={() => zoomByButton(ZOOM_STEP)}
-          disabled={!frame || view.scale >= frame.maxScale - 0.001}
+          disabled={!frame || scale >= frame.maxScale - 0.001}
           aria-label={t("zoomIn")}
           title={t("zoomIn")}
         >
@@ -414,7 +454,7 @@ export default function PanZoomImage({
           onLoad={refit}
           className="block w-full will-change-transform"
           style={{
-            transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`,
+            // `transform` itself is written by paint(), never by React.
             transformOrigin: "0 0",
             // Hold the first paint until the contain fit is measured — no
             // flash of the unfitted image.

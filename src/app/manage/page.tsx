@@ -16,5 +16,5 @@ export default async function ManagePage() {
   const user = await currentUser();
   if (!user) redirect(signInPath("/manage"));
   if (!canManageOrg(user)) redirect("/");
-  return <ManageHub />;
+  return <ManageHub user={user} />;
 }

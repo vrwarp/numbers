@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useOpenParam } from "@/lib/use-open-param";
 import { useRouter } from "next/navigation";
@@ -11,14 +11,14 @@ import { loadPendingPhotos, removePendingPhoto, stashPendingPhoto } from "@/lib/
 import LocaleSwitcher from "./LocaleSwitcher";
 import ReceiptViewer from "./ReceiptViewer";
 import PdfReceiptPreview from "@/components/PdfReceiptPreview";
-import ReceiptGrid, { type ReceiptSummary as Receipt } from "./ReceiptGrid";
+import ReceiptGrid, { reconcileReceipts, type ReceiptSummary as Receipt } from "./ReceiptGrid";
 import { prepareImageUpload, renderTransformedImage, type ClientTransform } from "@/lib/image-client";
 import { readNdjsonStream } from "@/lib/ndjson";
 import type { ClaimStreamMessage } from "@/lib/claim-stream";
 import { useApiErrorMessage } from "@/lib/use-api-error";
 
 /** A picked image waiting in the prepare step — nothing is uploaded yet.
- *  `edited` holds the client-side rotate/crop render (native resolution);
+ *  `edited` holds the client-side rotate/crop render (at the 1600px upload cap);
  *  the upload payload is derived from it (or the file) at Save/Skip time. */
 interface LocalPending {
   kind: "local";
@@ -43,6 +43,9 @@ interface UploadedPending {
 }
 
 type PendingItem = LocalPending | UploadedPending;
+
+// Stable stand-in for "not loaded yet", so memos keyed on the list hold.
+const NO_RECEIPTS: Receipt[] = [];
 
 export default function Shoebox({
   searchEnabled,
@@ -77,14 +80,25 @@ export default function Shoebox({
   const [uploading, setUploading] = useState(false);
   // Live rotate/crop for the photo currently in the prepare step. The editor is
   // embedded in the dialog (no separate modal); the transform is applied when
-  // the item uploads on Save. Identity means "upload as shot".
-  const [editTransform, setEditTransform] = useState<ClientTransform>({ rotate: 0 });
+  // the item uploads on Save. Identity means "upload as shot". A ref: nothing
+  // renders from it, and the editor reports on every pointer move of a crop drag.
+  const editTransform = useRef<ClientTransform>({ rotate: 0 });
+  const onEditTransform = useCallback((next: ClientTransform) => {
+    editTransform.current = next;
+  }, []);
   // Bumped after a rotate/crop so <img> cache-busts past the file route's max-age.
   const [fileVersions, setFileVersions] = useState<Record<string, number>>({});
 
   const fileUrl = useCallback(
     (id: string) => `/api/receipts/${id}/file${fileVersions[id] ? `?v=${fileVersions[id]}` : ""}`,
     [fileVersions]
+  );
+  const thumbUrl = useCallback(
+    (id: string) => {
+      const url = fileUrl(id);
+      return `${url}${url.includes("?") ? "&" : "?"}thumb=1`;
+    },
+    [fileUrl]
   );
   const [generating, setGenerating] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -116,10 +130,38 @@ export default function Shoebox({
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
 
+  // Counts local list edits (upload, delete) so a refetch that was already in
+  // flight can't overwrite them with the older list — it goes again instead.
+  const localEdits = useRef(0);
   const load = useCallback(async () => {
-    const res = await fetch("/api/receipts");
-    if (res.ok) setReceipts((await res.json()).receipts);
+    for (;;) {
+      const startedAt = localEdits.current;
+      const res = await fetch("/api/receipts");
+      if (!res.ok) return;
+      const { receipts: next } = (await res.json()) as { receipts: Receipt[] };
+      if (startedAt !== localEdits.current) continue;
+      setReceipts((prev) => reconcileReceipts(prev, next));
+      return;
+    }
   }, []);
+
+  /** Show freshly uploaded receipts from the upload response itself — the
+   *  prepare dialog's Save stays disabled until this settles, and refetching
+   *  the entire wall per photo made a long queue crawl. The values are what
+   *  the list GET returns for a new row (newest first, not read yet). */
+  async function addUploaded(created: Receipt[]) {
+    // The wall never loaded: fetch it rather than showing only the new rows.
+    if (receipts === null) return load();
+    localEdits.current += 1;
+    const rows = created
+      .map((r) => ({ ...r, claims: [], annotation: "pending" as const }))
+      .reverse();
+    setReceipts((rs) => {
+      // A poll that landed between the upload and its response may have them.
+      const known = new Set((rs ?? []).map((r) => r.id));
+      return [...rows.filter((r) => !known.has(r.id)), ...(rs ?? [])];
+    });
+  }
 
   useEffect(() => {
     return () => {
@@ -138,11 +180,21 @@ export default function Shoebox({
   // Cards flip "waiting to be read" → "✓ merchant · amount" as the background
   // worker gets to them (one receipt a minute) — refresh at a gentle cadence
   // while any card still waits, so the chips move without a manual reload.
-  const hasPendingAnnotation = (receipts ?? []).some((r) => r.annotation === "pending");
+  const hasPendingAnnotation = useMemo(
+    () => (receipts ?? NO_RECEIPTS).some((r) => r.annotation === "pending"),
+    [receipts]
+  );
   useEffect(() => {
     if (!hasPendingAnnotation) return;
+    // On a slow connection the list can take longer than the interval — never
+    // stack a second poll on one still in flight.
+    let polling = false;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
+      if (polling || document.visibilityState !== "visible") return;
+      polling = true;
+      void load().finally(() => {
+        polling = false;
+      });
     }, 15_000);
     return () => clearInterval(timer);
   }, [hasPendingAnnotation, load]);
@@ -171,6 +223,18 @@ export default function Shoebox({
     });
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // Leaving with photos still queued: release their previews, or each visit
+  // pins another set of full-resolution blobs for the life of the tab.
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  useEffect(() => {
+    return () => {
+      for (const item of pendingRef.current) {
+        if (item.kind === "local") URL.revokeObjectURL(item.previewUrl);
+      }
     };
   }, []);
 
@@ -226,7 +290,7 @@ export default function Shoebox({
           receipt,
         })),
       ]);
-      await load();
+      await addUploaded(created);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("uploadFailed"));
     } finally {
@@ -261,6 +325,12 @@ export default function Shoebox({
       if (note) form.append("note", note);
       const res = await fetch("/api/receipts", { method: "POST", body: form });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("uploadFailed")));
+      // The photos are stored once the POST succeeds: a body lost on the way
+      // back must not keep them queued, or a retry would upload duplicates.
+      const created = await res.json().then(
+        (body: { receipts: Receipt[] }) => body.receipts,
+        () => null
+      );
       const done = new Set(items.map((i) => i.key));
       for (const item of items) {
         URL.revokeObjectURL(item.previewUrl);
@@ -268,7 +338,7 @@ export default function Shoebox({
       }
       setPending((q) => q.filter((i) => !done.has(i.key)));
       setUploadNote("");
-      await load();
+      await (created ? addUploaded(created) : load());
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : t("uploadFailed"));
@@ -315,7 +385,7 @@ export default function Shoebox({
   // Each item gets a fresh crop/rotate; clear the staged transform as the front
   // of the queue advances (the embedded editor remounts and resets alongside).
   useEffect(() => {
-    setEditTransform({ rotate: 0 });
+    editTransform.current = { rotate: 0 };
   }, [preparing?.key]);
 
   // Skip-all is the batch escape hatch: dump every queued item as-is (no notes,
@@ -342,14 +412,15 @@ export default function Shoebox({
       setPending((q) => q.slice(1));
       return;
     }
-    // Local image: bake in any rotate/crop at the photo's native resolution
+    // Local image: bake in any rotate/crop at the 1600px upload cap
     // before the (downscaled) upload — the full-res original stays on device.
     let item: LocalPending = preparing;
-    if (editTransform.rotate !== 0 || editTransform.crop) {
+    const transform = editTransform.current;
+    if (transform.rotate !== 0 || transform.crop) {
       setUploading(true);
       setError(null);
       try {
-        item = { ...preparing, edited: await renderTransformedImage(preparing.file, editTransform) };
+        item = { ...preparing, edited: await renderTransformedImage(preparing.file, transform) };
       } catch (e) {
         setError(e instanceof Error ? e.message : t("uploadFailed"));
         setUploading(false);
@@ -420,6 +491,7 @@ export default function Shoebox({
       await load();
     } else {
       // Drop the card locally; no need to refetch the whole grid.
+      localEdits.current += 1;
       setReceipts((rs) => (rs ?? []).filter((r) => r.id !== id));
     }
     setSelected((prev) => {
@@ -533,9 +605,7 @@ export default function Shoebox({
     }
   }
 
-  const all = receipts ?? [];
-  const unassigned = all.filter((r) => r.status === "unassigned");
-  const processed = all.filter((r) => r.status !== "unassigned");
+  const all = receipts ?? NO_RECEIPTS;
   const hasClaimBar = receipts !== null && all.length > 0;
   const barEmpty = selected.size === 0;
 
@@ -544,29 +614,39 @@ export default function Shoebox({
   // offered when it would actually narrow the wall; a lone "All" renders no
   // row. Merchant chips surface the AI-transcribed merchant names — data, so
   // never translated.
-  const pdfCount = all.filter((r) => r.mimeType === "application/pdf").length;
-  const merchantCounts = new Map<string, number>();
-  for (const r of all) {
-    if (r.merchant) merchantCounts.set(r.merchant, (merchantCounts.get(r.merchant) ?? 0) + 1);
-  }
-  const merchants = [...merchantCounts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 8)
-    .map(([name]) => name);
+  const { unassignedCount, processedCount, pdfCount, merchants } = useMemo(() => {
+    let unassigned = 0;
+    let pdfs = 0;
+    const merchantCounts = new Map<string, number>();
+    for (const r of all) {
+      if (r.status === "unassigned") unassigned += 1;
+      if (r.mimeType === "application/pdf") pdfs += 1;
+      if (r.merchant) merchantCounts.set(r.merchant, (merchantCounts.get(r.merchant) ?? 0) + 1);
+    }
+    return {
+      unassignedCount: unassigned,
+      processedCount: all.length - unassigned,
+      pdfCount: pdfs,
+      merchants: [...merchantCounts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 8)
+        .map(([name]) => name),
+    };
+  }, [all]);
   const chips: { key: string; label: string; testId: string }[] = [
     { key: "all", label: t("filterAll", { count: all.length }), testId: "all" },
   ];
-  if (processed.length > 0 && unassigned.length > 0) {
+  if (processedCount > 0 && unassignedCount > 0) {
     chips.push({
       key: "unassigned",
-      label: t("filterUnassigned", { count: unassigned.length }),
+      label: t("filterUnassigned", { count: unassignedCount }),
       testId: "unassigned",
     });
   }
-  if (processed.length > 0) {
+  if (processedCount > 0) {
     chips.push({
       key: "processed",
-      label: t("processedSummary", { count: processed.length }),
+      label: t("processedSummary", { count: processedCount }),
       testId: "processed",
     });
   }
@@ -579,21 +659,27 @@ export default function Shoebox({
   // If the active chip's receipts left (deleted, reverted, re-listed), fall
   // back to All instead of stranding the user on an empty wall.
   const validFilter = chips.some((c) => c.key === filter) ? filter : "all";
-  const visible = all.filter((r) => {
-    switch (validFilter) {
-      case "all":
-        return true;
-      case "unassigned":
-        return r.status === "unassigned";
-      case "processed":
-        return r.status !== "unassigned";
-      case "pdf":
-        return r.mimeType === "application/pdf";
-      default:
-        return `merchant:${r.merchant}` === validFilter;
-    }
-  });
-  const visibleUnassigned = visible.filter((r) => r.status === "unassigned");
+  // Memoized for identity as much as for the filtering: the wall is skipped
+  // entirely while this array is unchanged.
+  const visible = useMemo(() => {
+    if (validFilter === "all") return all;
+    return all.filter((r) => {
+      switch (validFilter) {
+        case "unassigned":
+          return r.status === "unassigned";
+        case "processed":
+          return r.status !== "unassigned";
+        case "pdf":
+          return r.mimeType === "application/pdf";
+        default:
+          return `merchant:${r.merchant}` === validFilter;
+      }
+    });
+  }, [all, validFilter]);
+  const visibleUnassigned = useMemo(
+    () => visible.filter((r) => r.status === "unassigned"),
+    [visible]
+  );
   const canSelectAll = visibleUnassigned.some((r) => !selected.has(r.id));
 
   // ?open=<id> deep-link landing (search results → "Find in Receipts"):
@@ -845,7 +931,7 @@ export default function Shoebox({
 
       {receipts === null ? (
         <p className="text-sm text-stone-500">{tCommon("loading")}</p>
-      ) : unassigned.length === 0 && processed.length === 0 ? (
+      ) : all.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">
           <div className="text-4xl">🧾</div>
           <p className="mt-2 font-medium">{t("emptyTitle")}</p>
@@ -907,7 +993,7 @@ export default function Shoebox({
             onToggle={toggle}
             onDelete={deleteReceipt}
             onSaveNote={saveNote}
-            fileUrl={fileUrl}
+            fileUrl={thumbUrl}
             onView={setViewing}
             nudgeSelect={showSelectHint}
           />
@@ -982,7 +1068,7 @@ export default function Shoebox({
                     key={preparing.key}
                     embedded
                     src={preparing.previewUrl}
-                    onChange={setEditTransform}
+                    onChange={onEditTransform}
                     maxStageHeight={300}
                   />
                 </div>

@@ -22,6 +22,8 @@ export async function GET() {
     const reimbursements = await prisma.reimbursement.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
+      // Server-side ceremony state (whole pinned payloads); no client reads it.
+      omit: { pendingActionsJson: true },
       include: { _count: { select: { lineItems: true, receipts: true } } },
     });
     return NextResponse.json({ reimbursements });

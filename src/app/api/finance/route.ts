@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { requireEsignAccess } from "@/lib/esign/server";
-import { claimSummary } from "@/lib/esign/claim-server";
+import { claimSummary, claimSummarySelect } from "@/lib/esign/claim-server";
 
 export const runtime = "nodejs";
 
@@ -15,11 +15,11 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     const userId = await requireUserId();
-    await requireEsignAccess(userId);
     const me = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, financePaused: true },
+      select: { role: true, esignAllowed: true, financePaused: true },
     });
+    await requireEsignAccess(userId, me);
     // Duty pause (A10): a paused treasurer gets the same 404 as a non-
     // treasurer — the queue vanishes until they flip the profile toggle back.
     if ((me?.role !== "treasurer" && me?.role !== "admin") || me.financePaused) {
@@ -27,15 +27,17 @@ export async function GET() {
     }
     const claims = await prisma.reimbursement.findMany({
       where: { status: { in: ["approved", "paid"] } },
-      include: { lineItems: true, user: { select: { fullName: true, email: true } } },
+      select: {
+        ...claimSummarySelect,
+        signatureLedgerKey: true,
+        user: { select: { fullName: true, email: true } },
+      },
       orderBy: [{ status: "asc" }, { decidedAt: "desc" }],
     });
-    const items = await Promise.all(
-      claims.map(async (claim) => ({
-        ...claimSummary(claim, claim.user.fullName || claim.user.email),
-        signatureLedgerKey: claim.signatureLedgerKey,
-      }))
-    );
+    const items = claims.map((claim) => ({
+      ...claimSummary(claim, claim.user.fullName || claim.user.email),
+      signatureLedgerKey: claim.signatureLedgerKey,
+    }));
     return NextResponse.json({ claims: items });
   });
 }

@@ -29,7 +29,8 @@ can't carry, so the backend uses **personal access tokens** the user mints in
   raw secret is returned **once**, by `POST /api/mcp-tokens`, and never again. `src/lib/mcp/tokens.ts`.
 - **Verification** (`src/lib/mcp/auth.ts` → `verifyMcpTokenSecret`): a bearer resolves to
   `{userId, scopes}` by indexed hash lookup; malformed / unknown / revoked / expired → 401.
-  `lastUsedAt` is a fire-and-forget touch (never gates a request). `withMcpAuth(required)` maps
+  `lastUsedAt` is a fire-and-forget touch, at most one write a minute per token (never gates
+  a request). `withMcpAuth(required)` maps
   a missing/invalid token to 401.
 - The `extra.userId` on the resolved `AuthInfo` is the tenant key — the MCP analogue of
   `requireUserId()`. **Every tool query is owner-scoped** (`where:{userId}`); MCP never uses the

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import type { Tab } from "./AdminDashboard";
 
 /**
@@ -56,10 +57,10 @@ export default function AnnotationQueue({ onNavigate }: { onNavigate: (t: Tab) =
 
   useEffect(() => {
     void load();
-    // The queue moves on its own (one receipt a minute) — keep the card live.
-    const timer = setInterval(() => void load(), 15_000);
-    return () => clearInterval(timer);
   }, [load]);
+  // The queue moves on its own (one receipt a minute) — keep the card live
+  // while someone is looking at it.
+  useAutoRefresh(() => void load(), { intervalMs: 15_000 });
 
   if (!status) return null; // the Overview's own loading state covers the gap
 

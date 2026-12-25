@@ -124,7 +124,7 @@ end-to-end under the mock flags.
 
 ## API (`src/app/api/admin/*`, all `requireAdmin` + audited on write)
 
-- `GET /api/admin/overview` — health checks + headline stats.
+- `GET /api/admin/overview` — health checks + headline stats (`?only=stats` skips the checks).
 - `GET /api/admin/extraction-jobs` — background annotation queue health (counts,
   backlog age, pace, failed receipts with errors); `POST` re-queues failed jobs
   (`{receiptIds?}`, absent = all), `AuditEvent(retry-annotation)`.
@@ -140,8 +140,10 @@ end-to-end under the mock flags.
   provider/IAM/endpoint probes make this the one admin route with a raised
   `maxDuration`.
 - `GET /api/admin/notifications` — push health + the SA scope self-check
-  (shared with the push wizard).
-- `GET /api/admin/logs` — recent audit events + extraction errors.
+  (shared with the push wizard); `?scope=skip` leaves out the self-check, which is a live
+  Google round trip.
+- `GET /api/admin/logs` — recent audit events + extraction errors (`?only=audit|extraction`
+  returns just that list).
 - `GET /api/admin/members` — verified-mirror users (role, enrollment, allowlist,
   activity counts).
 

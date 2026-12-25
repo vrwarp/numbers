@@ -18,6 +18,7 @@ src/lib/firebase-admin.ts       firebaseWebConfig() (relayed to the sign-in page
                                 verifyFirebaseIdToken() via firebase-admin (projectId only,
                                 no service-account key)
 src/lib/api.ts                  ApiError, requireUserId(), handleApi() — wrap EVERY route body
+                                (also gzips JSON ≥1.4 KB; Next compresses only pages)
 src/lib/config.ts               server config: dataDir()/uploadsDir() (imports node:path —
                                 SERVER ONLY), FORM_ROWS_PER_PAGE=13, IMAGE_TARGET_BYTES,
                                 isAiMock(), isAuthTestMode(); re-exports MINISTRIES
@@ -28,7 +29,10 @@ src/lib/config-file.ts          configValue(name): env setting resolved from
                                 DATA_DIR itself is exempt (it locates the file)
 src/lib/ministries.ts           MINISTRY_GROUPS budget categories (+ flat MINISTRIES,
                                 isKnownMinistry, formatMinistryEvent, mostCommonMinistryEvent)
-                                — dependency-free, safe for client components
+                                — safe for client components. The list itself is
+                                ai/ministry-groups.ts and the default descriptions/catalog
+                                ai/ministry-defaults.ts, split out so the prose stays out
+                                of client bundles; import both through this file
 src/lib/positions.ts            Positions (custom approval roles): approverEligibility +
                                 pickSuggestedApprover (the default-approver pre-fill selection) +
                                 DEFAULT_POSITION_ENTRIES (the standing deacon roster the editor's
@@ -64,6 +68,9 @@ src/lib/role-label.ts           roleLabelKey(): role string → Common.role.* me
                                 shared by every role-tag renderer — dependency-free, client-safe
 src/i18n/request.ts             next-intl request config: cookie → Accept-Language → en
                                 (no URL locale routing, no middleware)
+src/i18n/client-messages.ts     which catalog namespaces each route ships to the browser;
+                                <ScopedMessages scope> (server) + MergeMessages (client)
+                                deliver a page's extras on top of the layout's base set
 src/i18n/cookie.ts              setLocaleCookie + syncLocalePreference (sign-in reconciles
                                 device cookie vs User.locale) — SERVER ONLY
 src/lib/use-api-error.ts        useApiErrorMessage(): client hook translating {error, code,
@@ -271,9 +278,9 @@ Dockerfile / docker-entrypoint.sh  standalone build; entrypoint runs prisma migr
 | `/api/receipts` | GET | list own receipts (+ `claims: {id,status,createdAt}[]` each receipt is on, + `merchant` — feeds the Shoebox merchant filter chips — + `annotation: ready\|pending\|failed` + extracted*Cents for the card's read-status chip); `?status=` filter |
 | | POST | multipart field `files` (+ optional `note` text stored on every receipt in the batch — the Shoebox prepare step uploads one file per POST with its note); images → compressReceiptImage (the Shoebox client already downscaled to the 1600px cap; the route still enforces its own budget), pdf → as-is; creates Receipt(unassigned) + enqueues its background annotation job; 415 unsupported, 400 empty |
 | `/api/receipts/[id]` | PATCH | `{note}` (≤300 chars) — user metadata, editable in any state, no AuditEvent (not part of the claim trail) |
-| | DELETE | only if not in any claim (409 otherwise); removes file + preserved original + any cached PDF preview + embedding rows + annotation job |
-| `/api/receipts/[id]/file` | GET | serve stored bytes, owner only; `?original=1` serves the preserved pristine upload (sidecar), falling back to the current file |
-| `/api/receipts/[id]/preview` | GET | PDF receipts only: raster preview (mobile browsers won't render an embedded PDF). No query → JSON manifest `{pages, omitted}`; `?page=N` → that page as WebP. All pages rendered+cached beside the original on first request (`<id>.preview.json` + `<id>.preview-pN.webp`) via `src/lib/pdf/preview.ts`. 400 for non-PDF receipts or an out-of-range page |
+| | DELETE | only if not in any claim (409 otherwise); removes file + preserved original + any cached PDF preview or thumbnail + embedding rows + annotation job |
+| `/api/receipts/[id]/file` | GET | serve stored bytes, owner only; `?original=1` serves the preserved pristine upload (sidecar), falling back to the current file; `?thumb=1` a 560px WebP for wall tiles and search results, rendered on first request and cached beside the original as `<id>.thumb-<hash>.webp` (`src/lib/receipt-thumb.ts`) |
+| `/api/receipts/[id]/preview` | GET | PDF receipts only: raster preview (mobile browsers won't render an embedded PDF). No query → JSON manifest `{pages, omitted}`; `?page=N` → that page as WebP. All pages rendered+cached beside the original on first request (`<id>.preview.json` + `<id>.preview-pN.webp`) via `src/lib/pdf/preview.ts`; `?page=1` is answered as soon as page 1 is ready while the rest finish, and concurrent requests share one render. 400 for non-PDF receipts or an out-of-range page |
 | `/api/receipts/[id]/edit` | GET | `→ {hasOriginal}` — whether a pristine upload is preserved to restore |
 | | POST | `{rotate: 0|90|180|270, crop?: {left,top,width,height} fractions of the ROTATED frame, restore?, reimbursementId?}` → sharp rotate→crop → compression ladder → overwrite stored file + sizeBytes. Source is the current file, or the preserved original when `restore:true` (rotate/crop still apply on top). A normal first edit copies the pristine upload to `<id>.orig.<ext>` (`originalFilePath`); `{restore:true}` with no transform is a plain restore. An AI annotation is invalidated (annotatedAt cleared) + re-queued — a crop can remove the numbers it transcribed; a "manual" annotation survives (human read the paper, not the pixels). AuditEvent(edit-receipt-image / restore-receipt-image). 400 PDFs/no-op/too-small crop/nothing-to-restore; 409 while receipt is `processed` (a generated claim's packet must re-download unchanged) |
 | `/api/reimbursements` | GET | list own claims with counts |
@@ -284,7 +291,7 @@ Dockerfile / docker-entrypoint.sh  standalone build; entrypoint runs prisma migr
 | `/api/reimbursements/[id]/suggest` | POST | `{description}` (≤300) → draft only (409); persists it as claimDescription (AuditEvent on change) → text-only provider call (mock-aware, RPM-throttled, no cooldown retry — the user is waiting) → `{suggestion: {ministry(null unless verbatim in MINISTRIES), event, rationale}}`; ExtractionLog(kind:"suggestion") success AND failure; 429 quota / 502 unusable answer. Never writes to line items — the human applies via the claim PATCH |
 | `/api/reimbursements/[id]/pdf` | POST | gate: ≥1 active row, all active verified (400 else) → mint `publicToken` if absent (24 random bytes base64url; stable thereafter) → generateClaimPdf (packet appends only receipts with ≥1 non-excluded row; QR self-link stamp on each form page when `PUBLIC_BASE_URL` is set) → packet saved to `generated/<userId>/<claimId>.pdf` → claim=generated (+publicToken), receipts=processed → returns application/pdf. Re-POST on generated claim regenerates + re-downloads |
 | `/c/[token]` | GET | **no auth — the QR capability link.** The unguessable `publicToken` is the credential; serves the LATEST stored packet (`generated/<userId>/<claimId>.pdf`, overwritten on every generation) inline with `Cache-Control: no-store`. Unknown/malformed token or missing file → plain 404. The one deliberate exception to the requireUserId rule |
-| `/__/auth/*`, `/__/firebase/*` | GET/POST | **no auth — Firebase's sign-in helper, reverse-proxied** to `<FIREBASE_PROJECT_ID>.firebaseapp.com` (rewritten onto the `/fbauth/[...path]` route). Only reached when `FIREBASE_AUTH_PROXY=1` points the client `authDomain` at this origin; makes Google sign-in first-party for iOS/WebKit. Another deliberate exception to requireUserId (it is the sign-in endpoint) |
+| `/__/auth/*`, `/__/firebase/*` | GET/POST | **no auth — Firebase's sign-in helper, reverse-proxied** to `<FIREBASE_PROJECT_ID>.firebaseapp.com` (rewritten onto the `/fbauth/[...path]` route). Only reached when `FIREBASE_AUTH_PROXY=1` points the client `authDomain` at this origin; makes Google sign-in first-party for iOS/WebKit. Our own `numbers_*` cookies are stripped before forwarding. Another deliberate exception to requireUserId (it is the sign-in endpoint) |
 | `/api/reimbursements/[id]/receipts` | POST | `{receiptIds[], manual?}` → add receipts to a DRAFT claim (409 generated; 409 if any receipt is already on it; 404 foreign/unknown) → same annotation-consuming pipeline as create (stored annotations → rows with no AI call + log adoption; the rest extract inline; read failure → blank manual-entry row; quota all-or-nothing; `manual:true` skips both; ONE line item per receipt appended after existing sortOrders, inheriting the claim's ministry/event when the claim is in single-ministry mode) → AuditEvent(add-receipt) + ExtractionLog per fresh call + totalCents recompute. Returns `{ok, totalCents}` or NDJSON progress per Accept header |
 | `/api/reimbursements/[id]/receipts/[receiptId]` | PATCH | manual entry for a failed-extraction placeholder: `{merchant, purchaseDate, totalAmount, refundAmount, summary}` (dollars) → draft only (409); receipt must be on the claim (404) with exactly ONE un-split row (409 else) → stamps Receipt (incl. the durable annotation, source "manual" — the background worker never overwrites it and future claims consume it) + fills the row (composed description, amount = total − refund; still unverified, original* stay NULL) → AuditEvent(manual-entry) + totalCents recompute + queue job superseded |
 | | DELETE | draft only (409); refuses the last receipt (409 — discard the claim instead); deletes the receipt's line items + join row (receipt returns to Shoebox — status never left `unassigned`); AuditEvent(remove-receipt); recomputes totalCents |

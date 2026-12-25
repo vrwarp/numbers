@@ -14,9 +14,12 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   return handleApi(async () => {
     const userId = await requireUserId();
-    const registry = await requireEsignAccess(userId);
-    const enrolled = await prisma.signerIdentity.findUnique({ where: { userId } });
-    if (!enrolled) throw new ApiError(404, "Not enrolled", "esign.notEnrolled");
+    const me = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, esignAllowed: true, signerIdentity: { select: { id: true } } },
+    });
+    const registry = await requireEsignAccess(userId, me);
+    if (!me?.signerIdentity) throw new ApiError(404, "Not enrolled", "esign.notEnrolled");
     const body = (await req.json().catch(() => ({}))) as { events?: unknown };
     const roster = await reportRosterEvents(registry, body.events);
     return NextResponse.json({

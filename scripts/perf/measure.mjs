@@ -32,7 +32,7 @@ async function timeOne(cookie, target) {
   const res = await fetch(base + target.path, {
     method: target.method || "GET",
     headers: {
-      cookie,
+      ...(target.anonymous ? {} : { cookie }),
       ...(target.body ? { "Content-Type": "application/json" } : {}),
       ...(target.headers || {}),
     },
@@ -89,6 +89,11 @@ async function main() {
       method: "POST",
       body: { query: "paper towels costco", scope: "all" },
     },
+    // Polled by the nav on every page.
+    { name: "GET /api/esign/badges (polled)", path: "/api/esign/badges" },
+    { name: "GET /api/profile", path: "/api/profile" },
+    { name: "PAGE /signin", path: "/signin", anonymous: true },
+    { name: "PAGE /profile", path: "/profile" },
     { name: "PAGE / (shoebox)", path: "/" },
     { name: "PAGE /claims", path: "/claims" },
     { name: `PAGE /claims/[id] (big)`, path: `/claims/${biggest.id}` },

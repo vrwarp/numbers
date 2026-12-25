@@ -3,7 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 import { notifyDecision, notifyPaid } from "@/lib/notifications/enqueue";
 import { claimAccessRole } from "@/lib/esign/claim-server";
-import { claimEvaluation, recordSignature, requireEsignAccess } from "@/lib/esign/server";
+import {
+  claimEvaluation,
+  createMissingMirrorRows,
+  recordSignature,
+  requireEsignAccess,
+} from "@/lib/esign/server";
 import type { RawLedgerEventDoc } from "@/lib/esign/types";
 
 export const runtime = "nodejs";
@@ -38,35 +43,45 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     // Mirror any offered docs (create-once), then re-evaluate everything.
     if (Array.isArray(body.events) && body.events.length > 0) {
-      for (const doc of body.events.slice(0, 200)) {
-        await prisma.ledgerEventMirror
-          .create({
-            data: {
-              ledgerId: claim.signatureLedgerId,
-              eventId: String(doc.eventId).slice(0, 80),
-              createdAtMs: BigInt(Math.floor(Number(doc.createdAtMs) || 0)),
-              encryptedData: String(doc.encryptedData).slice(0, 200_000),
-              iv: String(doc.iv).slice(0, 100),
-            },
-          })
-          .catch((err: { code?: string }) => {
-            // Create-once: re-offering a doc we already hold is the normal
-            // case (that is what reconcile IS). Any other failure means an
-            // offered event did NOT land — log it, since the evaluation below
-            // will then be computed over an incomplete mirror.
-            if (err?.code === "P2002") return;
-            console.error(`reconcile: mirroring event ${doc.eventId} failed:`, err);
-          });
-      }
+      const ledgerId = claim.signatureLedgerId;
+      await createMissingMirrorRows(
+        ledgerId,
+        body.events.slice(0, 200).map((doc) => ({
+          ledgerId,
+          eventId: String(doc.eventId).slice(0, 80),
+          createdAtMs: BigInt(Math.floor(Number(doc.createdAtMs) || 0)),
+          encryptedData: String(doc.encryptedData).slice(0, 200_000),
+          iv: String(doc.iv).slice(0, 100),
+        })),
+        // Create-once: re-offering a doc we already hold is the normal case
+        // (that is what reconcile IS). Any other failure means an offered
+        // event did NOT land — log it, since the evaluation below will then
+        // be computed over an incomplete mirror.
+        (row, err) => console.error(`reconcile: mirroring event ${row.eventId} failed:`, err)
+      );
     }
     const { evaluation, events } = await claimEvaluation(registry, ledgerCtx);
 
     // Backfill SignatureRecords for verified events the mirror lacks.
-    const identities = await prisma.signerIdentity.findMany({ where: { status: "attested" } });
-    const uidByKey = new Map(identities.map((i) => [i.publicKey, i.userId]));
-    for (const event of events) {
-      const signer = uidByKey.get(event.signerPublicKey);
-      if (signer) await recordSignature(id, signer, event);
+    const recorded = new Set(
+      (
+        await prisma.signatureRecord.findMany({
+          where: { actionHash: { in: events.map((e) => e.actionHash) } },
+          select: { actionHash: true },
+        })
+      ).map((r) => r.actionHash)
+    );
+    const unrecorded = events.filter((e) => !recorded.has(e.actionHash));
+    if (unrecorded.length > 0) {
+      const identities = await prisma.signerIdentity.findMany({
+        where: { status: "attested" },
+        select: { publicKey: true, userId: true },
+      });
+      const uidByKey = new Map(identities.map((i) => [i.publicKey, i.userId]));
+      for (const event of unrecorded) {
+        const signer = uidByKey.get(event.signerPublicKey);
+        if (signer) await recordSignature(id, signer, event);
+      }
     }
 
     // Repair lost transitions for the CURRENT thread only (§5.5): decisions,

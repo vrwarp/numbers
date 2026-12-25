@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useDateLabel } from "@/lib/use-date-label";
@@ -59,6 +59,27 @@ export interface ReceiptSummary {
   annotation?: "ready" | "pending" | "failed";
   extractedTotalCents?: number | null;
   extractedRefundCents?: number | null;
+}
+
+/**
+ * Carry over the previous objects (and the array itself) wherever a refetch
+ * brought back identical rows. Tiles are memoized on their receipt object, so
+ * without this every background poll would re-render the entire wall.
+ */
+export function reconcileReceipts(
+  prev: ReceiptSummary[] | null,
+  next: ReceiptSummary[]
+): ReceiptSummary[] {
+  if (!prev) return next;
+  const byId = new Map(prev.map((r) => [r.id, r]));
+  let changed = prev.length !== next.length;
+  const merged = next.map((r, i) => {
+    const old = byId.get(r.id);
+    const kept = old && JSON.stringify(old) === JSON.stringify(r) ? old : r;
+    if (kept !== prev[i]) changed = true;
+    return kept;
+  });
+  return changed ? merged : prev;
 }
 
 /**
@@ -284,16 +305,19 @@ function columnCountFor(width: number): number {
 }
 
 /** Track the wall container's own width (not the viewport) so the same
- *  component packs sensibly full-page and inside the add-receipts dialog. */
-function useColumnCount(ref: React.RefObject<HTMLDivElement | null>): number {
-  const [count, setCount] = useState(2);
-  useEffect(() => {
+ *  component packs sensibly full-page and inside the add-receipts dialog.
+ *  null until measured: tiles can't move between column parents without
+ *  remounting, so rendering them at a guessed count would mount the whole
+ *  wall twice on every wider screen. The layout effect measures before the
+ *  first paint. */
+function useColumnCount(ref: React.RefObject<HTMLDivElement | null>): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const apply = () => setCount(columnCountFor(el.getBoundingClientRect().width));
-    apply();
+    setCount(columnCountFor(el.getBoundingClientRect().width));
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(apply);
+    const ro = new ResizeObserver(([entry]) => setCount(columnCountFor(entry.contentRect.width)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref]);
@@ -317,9 +341,11 @@ function useColumnCount(ref: React.RefObject<HTMLDivElement | null>): number {
  *
  * Perf contract: pass parent-STABLE callbacks (useCallback / state setters) —
  * each tile is memoized so a selection or filter change re-renders only the
- * cards whose props actually changed, not the whole wall.
+ * cards whose props actually changed, not the whole wall. The wall itself is
+ * memoized too: with a stable `receipts` array, unrelated parent state (typing
+ * a note, a drag, stream progress) skips it entirely.
  */
-export default function ReceiptGrid({
+export default memo(function ReceiptGrid({
   receipts,
   selectable = false,
   selected,
@@ -346,6 +372,7 @@ export default function ReceiptGrid({
   // Round-robin so the newest receipts read across the top row (and the two
   // nudged cards land side by side) rather than stacking down column one.
   const columns = useMemo(() => {
+    if (columnCount === null) return [];
     const cols: ReceiptSummary[][] = Array.from({ length: columnCount }, () => []);
     receipts.forEach((r, i) => cols[i % columnCount].push(r));
     return cols;
@@ -363,7 +390,7 @@ export default function ReceiptGrid({
                 selectable={selectable}
                 isSelected={selected?.has(r.id) ?? false}
                 nudge={nudgeSelect && rowIndex === 0 && colIndex < 2}
-                src={fileUrl ? fileUrl(r.id) : `/api/receipts/${r.id}/file`}
+                src={fileUrl ? fileUrl(r.id) : `/api/receipts/${r.id}/file?thumb=1`}
                 onToggle={onToggle}
                 onDelete={onDelete}
                 onSaveNote={onSaveNote}
@@ -375,4 +402,4 @@ export default function ReceiptGrid({
       </div>
     </div>
   );
-}
+});

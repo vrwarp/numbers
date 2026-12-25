@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi } from "@/lib/api";
 import { requireEsignAccess } from "@/lib/esign/server";
 import { APPROVER_PLUS_ROLES } from "@/lib/esign/types";
-import { claimSummary } from "@/lib/esign/claim-server";
+import { claimSummary, claimSummarySelect } from "@/lib/esign/claim-server";
 
 export const runtime = "nodejs";
 
@@ -16,29 +16,36 @@ export const runtime = "nodejs";
 export async function GET() {
   return handleApi(async () => {
     const userId = await requireUserId();
-    await requireEsignAccess(userId);
-    const claims = await prisma.reimbursement.findMany({
-      where: {
-        approverUserId: userId,
-        status: { in: ["submitted", "approved", "rejected", "paid"] },
-      },
-      include: { lineItems: true, user: { select: { fullName: true, email: true } } },
-      orderBy: { submittedAt: "desc" },
-    });
-    const items = await Promise.all(
-      claims.map(async (claim) => ({
-        ...claimSummary(claim, claim.user.fullName || claim.user.email),
-        signatureLedgerKey: claim.signatureLedgerKey,
-      }))
-    );
     // The inbox's own-eligibility context (A9/A10): paused shows a notice on
     // grandfathered claims; a lost role disables Approve (Reject stays — a
     // demoted approver hands claims back). Mirror state, enforced server-side
     // in the decision route and by ledger validity regardless.
     const me = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, approvalsPaused: true, signerIdentity: { select: { status: true } } },
+      select: {
+        role: true,
+        esignAllowed: true,
+        approvalsPaused: true,
+        signerIdentity: { select: { status: true } },
+      },
     });
+    await requireEsignAccess(userId, me);
+    const claims = await prisma.reimbursement.findMany({
+      where: {
+        approverUserId: userId,
+        status: { in: ["submitted", "approved", "rejected", "paid"] },
+      },
+      select: {
+        ...claimSummarySelect,
+        signatureLedgerKey: true,
+        user: { select: { fullName: true, email: true } },
+      },
+      orderBy: { submittedAt: "desc" },
+    });
+    const items = claims.map((claim) => ({
+      ...claimSummary(claim, claim.user.fullName || claim.user.email),
+      signatureLedgerKey: claim.signatureLedgerKey,
+    }));
     return NextResponse.json({
       claims: items,
       me: {

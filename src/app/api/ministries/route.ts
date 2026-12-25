@@ -105,13 +105,26 @@ export async function PUT(req: Request) {
       return g !== 0 ? g : a.code.localeCompare(b.code);
     });
 
-    const existing = await prisma.ministry.findMany({ select: { id: true } });
-    const existingIds = new Set(existing.map((e) => e.id));
+    const existing = await prisma.ministry.findMany({
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        group: true,
+        description: true,
+        active: true,
+        sortOrder: true,
+        defaultPositionId: true,
+      },
+    });
+    const existingById = new Map(existing.map((e) => [e.id, e]));
     const keptIds = new Set(
-      ordered.filter((r) => r.id && existingIds.has(r.id)).map((r) => r.id as string)
+      ordered.filter((r) => r.id && existingById.has(r.id)).map((r) => r.id as string)
     );
 
-    const writes: Prisma.PrismaPromise<unknown>[] = ordered.map((r, i) => {
+    // The editor always sends the whole chart of accounts, so rows that already
+    // match are skipped instead of rewriting every category on each save.
+    const writes: Prisma.PrismaPromise<unknown>[] = ordered.flatMap((r, i) => {
       const data = {
         code: r.code,
         name: r.name,
@@ -121,9 +134,10 @@ export async function PUT(req: Request) {
         sortOrder: i,
         defaultPositionId: r.defaultPositionId || null,
       };
-      return r.id && existingIds.has(r.id)
-        ? prisma.ministry.update({ where: { id: r.id }, data })
-        : prisma.ministry.create({ data });
+      const current = r.id ? existingById.get(r.id) : undefined;
+      if (!current) return [prisma.ministry.create({ data })];
+      const same = (Object.keys(data) as (keyof typeof data)[]).every((k) => current[k] === data[k]);
+      return same ? [] : [prisma.ministry.update({ where: { id: current.id }, data })];
     });
 
     // Rows the payload dropped entirely are archived, never hard-deleted, so a

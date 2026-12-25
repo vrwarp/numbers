@@ -31,7 +31,7 @@ export default function UsageTab() {
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetch("/api/admin/overview");
+        const res = await fetch("/api/admin/overview?only=stats");
         if (!res.ok) throw new Error();
         setStats(((await res.json()) as { stats: UsageStats }).stats);
       } catch {

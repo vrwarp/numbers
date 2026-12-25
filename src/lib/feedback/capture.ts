@@ -189,6 +189,14 @@ export function lastCapturedCrash(): CrashInfo | null {
   return lastCrash;
 }
 
+/** Encode a screenshot canvas small. WebKit (all of iOS) can't encode WebP and
+ *  silently answers with a multi-MB PNG — which the server's size cap may then
+ *  drop — so fall back to JPEG there. */
+export function encodeScreenshot(canvas: HTMLCanvasElement, quality: number): string {
+  const webp = canvas.toDataURL("image/webp", quality);
+  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", quality);
+}
+
 /** Assemble the redacted diagnostics bundle for a report. */
 export function buildDiagnostics(pathname: string, crash?: CrashInfo | null): Diagnostics {
   const crumbs = getCrumbs();

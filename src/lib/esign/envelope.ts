@@ -10,7 +10,7 @@ import {
   canonicalStringify,
   bytesToBase64,
   base64ToBytes,
-  actionHash,
+  sha256Hex,
 } from "./canonical";
 import type { RawLedgerEventDoc, RejectedEvent, VerifiedEvent } from "./types";
 
@@ -96,15 +96,23 @@ export async function verifyActionSignature(
   try {
     const key = await importPublicKey(publicKeyB64);
     const bytes = new TextEncoder().encode(canonicalStringify(action));
-    return await subtle().verify(
-      { name: "ECDSA", hash: { name: "SHA-256" } },
-      key,
-      base64ToBytes(signatureB64) as BufferSource,
-      bytes as BufferSource
-    );
+    return await verifyBytes(key, signatureB64, bytes);
   } catch {
     return false;
   }
+}
+
+function verifyBytes(
+  key: CryptoKey,
+  signatureB64: string,
+  signedBytes: Uint8Array
+): Promise<boolean> {
+  return subtle().verify(
+    { name: "ECDSA", hash: { name: "SHA-256" } },
+    key,
+    base64ToBytes(signatureB64) as BufferSource,
+    signedBytes as BufferSource
+  );
 }
 
 // --- Envelope encrypt / decrypt ----------------------------------------------
@@ -135,6 +143,10 @@ export async function sealEnvelope(
   };
 }
 
+/** Signer keys imported so far, by SPKI string. Scoped to one open call: a
+ *  ledger has many events from few signers. */
+type SignerKeyCache = Map<string, Promise<CryptoKey>>;
+
 /**
  * Decrypt one raw event doc and check its embedded signature. Returns either
  * a VerifiedEvent or a RejectedEvent — never hides an undecryptable/invalid
@@ -145,12 +157,27 @@ export async function openEnvelope(
   ledgerKeyB64: string,
   doc: RawLedgerEventDoc
 ): Promise<{ ok: VerifiedEvent } | { rejected: RejectedEvent }> {
+  return openWithKeys(importLedgerKeyOrNull(ledgerKeyB64), new Map(), doc);
+}
+
+/** Null (never a rejection) for an unusable key — every envelope opened with
+ *  it is then classified as undecryptable. */
+function importLedgerKeyOrNull(ledgerKeyB64: string): Promise<CryptoKey | null> {
+  return importLedgerKey(ledgerKeyB64).catch(() => null);
+}
+
+async function openWithKeys(
+  ledgerKey: Promise<CryptoKey | null>,
+  signerKeys: SignerKeyCache,
+  doc: RawLedgerEventDoc
+): Promise<{ ok: VerifiedEvent } | { rejected: RejectedEvent }> {
   const reject = (reason: string) => ({
     rejected: { eventId: doc.eventId, createdAtMs: doc.createdAtMs, reason },
   });
   let json: string;
   try {
-    const key = await importLedgerKey(ledgerKeyB64);
+    const key = await ledgerKey;
+    if (!key) throw new Error("ledger key does not import");
     const plain = await subtle().decrypt(
       { name: "AES-GCM", iv: base64ToBytes(doc.iv) as BufferSource },
       key,
@@ -169,11 +196,21 @@ export async function openEnvelope(
   if (!envelope.publicKey || !envelope.signature || envelope.action === undefined) {
     return reject("envelope missing publicKey/signature/action");
   }
-  const valid = await verifyActionSignature(
-    envelope.publicKey,
-    envelope.signature,
-    envelope.action
-  );
+  // One canonicalization serves both the signature check and the action hash.
+  let valid = false;
+  let canonicalBytes: Uint8Array = new Uint8Array();
+  try {
+    let signerKey = signerKeys.get(envelope.publicKey);
+    if (!signerKey) {
+      signerKey = importPublicKey(envelope.publicKey);
+      signerKeys.set(envelope.publicKey, signerKey);
+    }
+    const key = await signerKey;
+    canonicalBytes = new TextEncoder().encode(canonicalStringify(envelope.action));
+    valid = await verifyBytes(key, envelope.signature, canonicalBytes);
+  } catch {
+    valid = false;
+  }
   if (!valid) return reject("signature does not verify");
   return {
     ok: {
@@ -181,7 +218,7 @@ export async function openEnvelope(
       createdAtMs: doc.createdAtMs,
       signerPublicKey: envelope.publicKey,
       action: envelope.action as VerifiedEvent["action"],
-      actionHash: await actionHash(envelope.action),
+      actionHash: await sha256Hex(canonicalBytes),
     },
   };
 }
@@ -198,7 +235,9 @@ export async function openLedger(
   // Envelopes open concurrently (decrypt + ECDSA verify interleave in
   // WebCrypto); dedup walks the results in sorted order below, so the
   // outcome is identical to opening one at a time.
-  const opened = await Promise.all(sorted.map((doc) => openEnvelope(ledgerKeyB64, doc)));
+  const ledgerKey = importLedgerKeyOrNull(ledgerKeyB64);
+  const signerKeys: SignerKeyCache = new Map();
+  const opened = await Promise.all(sorted.map((doc) => openWithKeys(ledgerKey, signerKeys, doc)));
   const events: VerifiedEvent[] = [];
   const rejected: RejectedEvent[] = [];
   const seen = new Set<string>();

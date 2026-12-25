@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { fetchAndDeliver, isIosStandalonePwa } from "@/lib/pdf-delivery";
 import { useBackDismiss } from "@/lib/use-back-dismiss";
-import ReceiptImageEditor from "./ReceiptImageEditor";
-import { usePdfPreviewManifest, pdfPreviewPageUrl } from "./PdfReceiptPreview";
+import { PDF_PAGE_STYLE, usePdfPreviewManifest, pdfPreviewPageUrl } from "./PdfReceiptPreview";
+
+// Split out: the search page opens this viewer read-only and never edits.
+const ReceiptImageEditor = dynamic(() => import("./ReceiptImageEditor"), { ssr: false });
 
 interface ViewerReceipt {
   id: string;
@@ -47,14 +50,40 @@ export default function ReceiptViewer({
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(editing);
   editingRef.current = editing;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const src = `/api/receipts/${receipt.id}/file${version ? `?v=${version}` : ""}`;
   // PDFs display as server-rasterized page images (mobile browsers won't render
   // an embedded PDF); the ↗ link below still opens the real PDF via `src`.
   const pdfPreview = usePdfPreviewManifest(isPdf ? receipt.id : "");
 
-  const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
-  const viewRef = useRef(view);
-  viewRef.current = view;
+  // The camera lives in a ref and is written straight to the <img> transform,
+  // once per frame, so a drag costs no React render. Only the scale is state:
+  // the zoom label, buttons, cursor, and PDF column width derive from it.
+  const viewRef = useRef({ scale: 1, x: 0, y: 0 });
+  const paintedRef = useRef(viewRef.current);
+  const [scale, setScale] = useState(1);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const paintRaf = useRef<number | null>(null);
+  const setView = useCallback((next: { scale: number; x: number; y: number }) => {
+    viewRef.current = next;
+    if (paintRaf.current != null) return;
+    paintRaf.current = requestAnimationFrame(() => {
+      paintRaf.current = null;
+      const v = (paintedRef.current = viewRef.current);
+      if (imgRef.current) {
+        imgRef.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
+      }
+      setScale(v.scale);
+    });
+  }, []);
+  useEffect(
+    () => () => {
+      if (paintRaf.current != null) cancelAnimationFrame(paintRaf.current);
+      paintRaf.current = null;
+    },
+    []
+  );
 
   const stageRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -62,10 +91,10 @@ export default function ReceiptViewer({
   const pinch = useRef<{ dist: number; scale: number } | null>(null);
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
 
-  const reset = useCallback(() => setView({ scale: 1, x: 0, y: 0 }), []);
+  const reset = useCallback(() => setView({ scale: 1, x: 0, y: 0 }), [setView]);
 
   // Zoom to `nextScale`, keeping the client point (clientX, clientY) fixed.
-  const zoomAt = useCallback((nextScale: number, clientX: number, clientY: number) => {
+  const zoomAt = useCallback((nextScale: number, clientX: number, clientY: number, from = viewRef.current) => {
     const el = stageRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -76,13 +105,13 @@ export default function ReceiptViewer({
       setView({ scale: 1, x: 0, y: 0 });
       return;
     }
-    const { scale, x, y } = viewRef.current;
+    const { scale, x, y } = from;
     setView({
       scale: ns,
       x: cx - (ns * (cx - x)) / scale,
       y: cy - (ns * (cy - y)) / scale,
     });
-  }, []);
+  }, [setView]);
 
   const zoomFromCenter = useCallback(
     (factor: number) => {
@@ -96,11 +125,13 @@ export default function ReceiptViewer({
 
   // Escape to close, lock body scroll, focus the close button. While the
   // editor is open, Escape dismisses it first rather than the whole viewer.
+  // Mount-only: hosts pass an inline onClose, and re-running this on each of
+  // their renders would re-focus and re-toggle the scroll lock every time.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (editingRef.current) setEditing(false);
-      else onClose();
+      else onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
@@ -110,7 +141,7 @@ export default function ReceiptViewer({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   // Back gesture / hardware back dismiss the viewer (like Escape and ✕) instead
   // of navigating away from the receipts page. When the editor is open it owns
@@ -137,6 +168,7 @@ export default function ReceiptViewer({
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { dist: distance(a, b), scale: viewRef.current.scale };
+      paintedRef.current = viewRef.current;
       drag.current = null;
     } else {
       drag.current = { px: e.clientX, py: e.clientY, x: viewRef.current.x, y: viewRef.current.y };
@@ -149,10 +181,21 @@ export default function ReceiptViewer({
     if (pinch.current && pointers.current.size >= 2) {
       const [a, b] = [...pointers.current.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      zoomAt(pinch.current.scale * (distance(a, b) / pinch.current.dist), mid.x, mid.y);
+      // Each finger reports its own move. Zooming from the last painted view
+      // lets the frame's final move win, not compound a half-updated midpoint.
+      zoomAt(
+        pinch.current.scale * (distance(a, b) / pinch.current.dist),
+        mid.x,
+        mid.y,
+        paintedRef.current
+      );
     } else if (drag.current && viewRef.current.scale > 1) {
       const d = drag.current;
-      setView((v) => ({ ...v, x: d.x + (e.clientX - d.px), y: d.y + (e.clientY - d.py) }));
+      setView({
+        scale: viewRef.current.scale,
+        x: d.x + (e.clientX - d.px),
+        y: d.y + (e.clientY - d.py),
+      });
     }
   }
 
@@ -247,7 +290,7 @@ export default function ReceiptViewer({
             </div>
           ) : (
             <div className="h-full w-full overflow-auto overscroll-contain">
-              <div className="mx-auto" style={{ width: `${view.scale * 100}%` }}>
+              <div className="mx-auto" style={{ width: `${scale * 100}%` }}>
                 {Array.from({ length: pdfPreview.manifest.pages }, (_, i) => (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -255,7 +298,9 @@ export default function ReceiptViewer({
                     src={pdfPreviewPageUrl(receipt.id, i + 1)}
                     alt={t("pageAlt", { name: receipt.originalName, page: i + 1 })}
                     loading="lazy"
+                    decoding="async"
                     className="w-full"
+                    style={PDF_PAGE_STYLE}
                   />
                 ))}
                 {pdfPreview.manifest.omitted > 0 && (
@@ -272,6 +317,7 @@ export default function ReceiptViewer({
           <div className="pointer-events-none flex h-full w-full items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={imgRef}
               src={src}
               alt={receipt.originalName}
               draggable={false}
@@ -281,8 +327,8 @@ export default function ReceiptViewer({
               onPointerCancel={endPointer}
               onDoubleClick={onDoubleClick}
               style={{
-                transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-                cursor: view.scale > 1 ? "grab" : "zoom-in",
+                // `transform` itself is written by setView's frame, never by React.
+                cursor: scale > 1 ? "grab" : "zoom-in",
                 // iOS long-press save/copy callout fights the pan gesture.
                 WebkitTouchCallout: "none",
               }}
@@ -307,19 +353,19 @@ export default function ReceiptViewer({
             <button
               className={ctrlBtn}
               onClick={() => zoomFromCenter(1 / 1.4)}
-              disabled={view.scale <= MIN_SCALE}
+              disabled={scale <= MIN_SCALE}
               aria-label={t("zoomOut")}
               title={t("zoomOut")}
             >
               −
             </button>
             <span className="w-12 select-none text-center text-xs font-medium tabular-nums text-white">
-              {t("zoomLevel", { percent: Math.round(view.scale * 100) })}
+              {t("zoomLevel", { percent: Math.round(scale * 100) })}
             </span>
             <button
               className={ctrlBtn}
               onClick={() => zoomFromCenter(1.4)}
-              disabled={view.scale >= MAX_SCALE}
+              disabled={scale >= MAX_SCALE}
               aria-label={t("zoomIn")}
               title={t("zoomIn")}
             >
@@ -328,7 +374,7 @@ export default function ReceiptViewer({
             <button
               className={ctrlBtn}
               onClick={reset}
-              disabled={view.scale <= MIN_SCALE && view.x === 0 && view.y === 0}
+              disabled={scale <= MIN_SCALE}
               aria-label={t("resetZoom")}
               title={t("resetZoom")}
             >

@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useModalDismiss } from "@/lib/use-modal-dismiss";
 import {
   buildDiagnostics,
+  encodeScreenshot,
   installCapture,
   recordNav,
   takeStashedCrash,
@@ -14,7 +15,7 @@ import { isSensitiveRoute, routeTemplate } from "@/lib/feedback/sensitive";
 import { enqueue, flush } from "@/lib/feedback/outbox";
 import { FEEDBACK_EVENT, type OpenFeedbackDetail } from "@/lib/feedback/open";
 import type { CrashInfo, FeedbackCategory, FeedbackPayload } from "@/lib/feedback/types";
-import ScreenshotAnnotator from "./ScreenshotAnnotator";
+import type ScreenshotAnnotator from "./ScreenshotAnnotator";
 
 /**
  * App-wide feedback runtime (docs/FEEDBACK_DESIGN.md), mounted like
@@ -69,6 +70,8 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [shotBusy, setShotBusy] = useState(false);
   const [annotating, setAnnotating] = useState(false);
+  // Arrives with the first screenshot — there is nothing to annotate before it.
+  const [Annotator, setAnnotator] = useState<typeof ScreenshotAnnotator | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const resetForm = useCallback(() => {
@@ -87,7 +90,9 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
   // Install capture, flush outbox, and recover a crash-reload — once.
   useEffect(() => {
     installCapture();
-    void flush(trySend);
+    // Offline, every send is doomed: it would burn a retry (and re-serialize any
+    // queued screenshot) for nothing. The "online" event picks the queue up.
+    if (navigator.onLine !== false) void flush(trySend);
     const onOnline = () => void flush(trySend);
     window.addEventListener("online", onOnline);
     const stashed = takeStashedCrash();
@@ -151,7 +156,11 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
     setShotBusy(true);
     setError(null);
     try {
-      const mod = await import("html-to-image");
+      const [mod, annotator] = await Promise.all([
+        import("html-to-image"),
+        import("./ScreenshotAnnotator"),
+      ]);
+      setAnnotator(() => annotator.default);
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const sx = window.scrollX;
@@ -160,13 +169,17 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
       let ratio = Math.min(2, window.devicePixelRatio || 1);
       while (vw * vh * ratio * ratio > AREA_CAP && ratio > 1) ratio = Math.max(1, ratio - 0.5);
       const opts = {
-        filter: (node: HTMLElement) => node?.dataset?.feedbackSheet !== "1",
+        // An <img> wholly below the viewport can't be in the crop, but the lib
+        // would still download and inline it — every lazy thumbnail in a long
+        // list. (Only below: dropping one above could shift visible content.)
+        filter: (node: HTMLElement) =>
+          node?.dataset?.feedbackSheet !== "1" &&
+          !(node instanceof HTMLImageElement && node.getBoundingClientRect().top >= vh),
         backgroundColor: "#f5f5f4",
         pixelRatio: ratio,
         width: vw,
         height: vh,
         style: { transform: `translate(${-sx}px, ${-sy}px)`, transformOrigin: "top left" },
-        cacheBust: true,
       };
       // Warm up on any WebKit engine — that's ALL iOS browsers (Apple mandates
       // WebKit, so Chrome/CriOS, Firefox/FxiOS, Edge on iOS all need it) plus
@@ -184,7 +197,7 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
         }
       }
       const canvas = await mod.toCanvas(document.body, opts);
-      setScreenshot(canvas.toDataURL("image/webp", 0.82));
+      setScreenshot(encodeScreenshot(canvas, 0.82));
     } catch {
       setError(t("screenshotFailed"));
     } finally {
@@ -233,8 +246,8 @@ export default function FeedbackRuntime({ buildSha }: { buildSha: string }) {
 
   return (
     <>
-      {annotating && screenshot && (
-        <ScreenshotAnnotator
+      {annotating && screenshot && Annotator && (
+        <Annotator
           src={screenshot}
           onDone={(url) => {
             setScreenshot(url);

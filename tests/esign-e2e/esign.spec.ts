@@ -588,6 +588,11 @@ test("printed recovery sheet; a tablet recovers by phrase alone", async ({ brows
   await aliceTablet.page.fill('[data-testid="recover-phrase-input"]', phraseWords.join(" "));
   await aliceTablet.page.click('[data-testid="recover-phrase-submit"]');
   await expect(aliceTablet.page.getByText("Ready to sign")).toBeVisible({ timeout: 60_000 });
+  // The chip reports the member's roster status and is up before recovery ends.
+  // The device list appears only once this tablet has registered; charproof's
+  // registration overwrites the whole key document, so the next test's
+  // revocation must not overlap it.
+  await expect(aliceTablet.page.getByTestId("devices-panel")).toBeVisible({ timeout: 60_000 });
 });
 
 test("revoking the phone rotates the AMK server-side and locks it out", async () => {
@@ -613,7 +618,7 @@ test("revoking the phone rotates the AMK server-side and locks it out", async ()
         returnSecureToken: true,
       }),
     }
-  ).then((r) => r.json() as Promise<{ localId: string }>);
+  ).then((r) => r.json() as Promise<{ localId: string; idToken: string }>);
   await expect
     .poll(
       async () => {
@@ -628,6 +633,25 @@ test("revoking the phone rotates the AMK server-side and locks it out", async ()
       { timeout: 45_000 }
     )
     .toEqual({ count: 2, rotated: true, phoneGone: true });
+
+  // A registration that read the document before the removal and writes it
+  // afterwards must be refused, or it would undo the removal.
+  const keysUrl = `http://${EMU_FIRESTORE}/v1/projects/demo-numbers/databases/(default)/documents/users/${signIn.localId}/account_keys/default`;
+  const asAlice = {
+    Authorization: `Bearer ${signIn.idToken}`,
+    "content-type": "application/json",
+  };
+  const current = await fetch(keysUrl, { headers: asAlice }).then((r) => r.json());
+  const write = (activeAmkId: string) =>
+    fetch(keysUrl, {
+      method: "PATCH",
+      headers: asAlice,
+      body: JSON.stringify({
+        fields: { ...current.fields, activeAmkId: { stringValue: activeAmkId } },
+      }),
+    }).then((r) => r.status);
+  expect(await write("amk_v1")).toBe(403);
+  expect(await write(current.fields.activeAmkId.stringValue)).toBe(200);
 
   // The phone is out — and everything it signed stays valid.
   await alicePhone.page.goto(`${BASE}/profile`);

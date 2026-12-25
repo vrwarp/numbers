@@ -17,7 +17,13 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { sha256Hex } from "./canonical";
 import type { SignaturePlacement } from "./placement";
 import { embedCjkFont } from "@/lib/pdf/fonts";
-import { stampSignatureAt, toEncodableText } from "@/lib/pdf/generate";
+import {
+  PDF_PARSE,
+  stampSignatureAt,
+  templateGeometry,
+  toEncodableText,
+  type TemplateFieldInfo,
+} from "@/lib/pdf/generate";
 import { loadTemplateBytes } from "@/lib/pdf/loadTemplate";
 import { savePrintable } from "@/lib/pdf/save";
 import { FORM_ROWS_PER_PAGE } from "@/lib/config";
@@ -59,18 +65,10 @@ export async function stampApprovalMarks(
 ): Promise<void> {
   const helv = await doc.embedFont(StandardFonts.Helvetica);
   let cjk: PDFFont | null = null;
-  const template = await PDFDocument.load(await loadTemplateBytes());
-  const fieldInfo = (name: string) => {
-    try {
-      const field = template.getForm().getTextField(name);
-      const rect = field.acroField.getWidgets()[0]?.getRectangle();
-      return rect ? { rect, quadding: field.acroField.getQuadding() ?? 0 } : null;
-    } catch {
-      return null; // customized template without the field
-    }
-  };
-  const nameField = fieldInfo("Approver Name");
-  const dateField = fieldInfo("Approval Date");
+  // Null for a customized template without the field.
+  const template = await templateGeometry(await loadTemplateBytes());
+  const nameField = template.field("Approver Name");
+  const dateField = template.field("Approval Date");
 
   // Match the flattened requestor fields: honor the field's own alignment
   // (the CFCC template centers these) and vertically center the glyph run in
@@ -81,7 +79,7 @@ export async function stampApprovalMarks(
     text: string,
     font: PDFFont,
     size: number,
-    info: NonNullable<ReturnType<typeof fieldInfo>>
+    info: TemplateFieldInfo
   ) => {
     const w = font.widthOfTextAtSize(text, size);
     const x =
@@ -128,7 +126,7 @@ export async function deriveApprovedPacket(input: {
 }): Promise<{ bytes: Uint8Array; sha256: string }> {
   const doc = await PDFDocument.load(
     input.packetBytes instanceof Buffer ? new Uint8Array(input.packetBytes) : input.packetBytes,
-    { ignoreEncryption: true }
+    { ignoreEncryption: true, ...PDF_PARSE }
   );
   const formPageCount = Math.min(
     Math.max(1, Math.ceil(input.activeRowCount / FORM_ROWS_PER_PAGE)),

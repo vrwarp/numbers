@@ -53,7 +53,7 @@ function loadPdfjs(): Promise<PdfjsModule> {
     // streams the file out of node_modules). Bundling the ESM worker directly
     // fights Next's serverExternalPackages handling of pdfjs-dist; a
     // same-origin route sidesteps it and still works offline (no CDN).
-    pdfjs.GlobalWorkerOptions.workerSrc = "/api/esign/pdf-worker";
+    pdfjs.GlobalWorkerOptions.workerSrc = `/api/esign/pdf-worker?v=${pdfjs.version}`;
     return pdfjs;
   })();
   return pdfjsPromise;
@@ -75,6 +75,19 @@ export interface RenderedPage {
 /** Raster width is capped here so a big/hi-DPI page can't blow up the canvas or
  *  the base64 data URL held in state. */
 const RASTER_CAP_PX = 2400;
+
+/** Same PNG as canvas.toDataURL(), but encoded off the main thread: a page-size
+ *  bitmap takes long enough to compress that the sync call freezes the dialog. */
+async function canvasToPngDataUrl(canvas: HTMLCanvasElement): Promise<string> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return canvas.toDataURL("image/png");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
 
 /**
  * Render the first page of a packet to a bitmap. `cssWidthPx` is the width the
@@ -102,13 +115,12 @@ export async function renderFirstPage(
     canvas.height = Math.ceil(viewport.height);
     const ctx = canvas.getContext("2d")!;
     await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-    return {
-      dataUrl: canvas.toDataURL("image/png"),
-      widthPt: base.width,
-      heightPt: base.height,
-      widthPx: canvas.width,
-      heightPx: canvas.height,
-    };
+    const { width: widthPx, height: heightPx } = canvas;
+    const dataUrl = await canvasToPngDataUrl(canvas);
+    // Give the ~30 MB backing store back now: iOS caps total canvas memory and
+    // only reclaims a detached canvas whenever GC gets to it.
+    canvas.width = canvas.height = 0;
+    return { dataUrl, widthPt: base.width, heightPt: base.height, widthPx, heightPx };
   } finally {
     await loadingTask.destroy();
   }

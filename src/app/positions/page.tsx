@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser, signInPath } from "@/auth";
 import { canManagePositions } from "@/lib/positions-guard";
 import Positions from "@/components/Positions";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,9 @@ export default async function PositionsPage() {
   const user = await currentUser();
   if (!user) redirect(signInPath("/positions"));
   if (!canManagePositions(user)) redirect("/");
-  return <Positions />;
+  return (
+    <ScopedMessages scope="/positions">
+      <Positions />
+    </ScopedMessages>
+  );
 }

@@ -118,12 +118,13 @@ async function validateAi(values: Record<string, string>): Promise<Check[]> {
 
   // Live dry run: a one-token text completion proves the key + model resolve.
   const t0 = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const reply = await Promise.race([
       callProvider(provider, apiKey, model, "Reply with the single word: OK"),
-      new Promise<string>((_, reject) =>
-        setTimeout(() => reject(new Error("timeout")), TEST_TIMEOUT_MS)
-      ),
+      new Promise<string>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), TEST_TIMEOUT_MS);
+      }),
     ]);
     checks.push({
       status: "ok",
@@ -136,6 +137,8 @@ async function validateAi(values: Record<string, string>): Promise<Check[]> {
       code: "ai.callFailed",
       params: { error: (err instanceof Error ? err.message : String(err)).slice(0, 200) },
     });
+  } finally {
+    clearTimeout(timer);
   }
   return checks;
 }

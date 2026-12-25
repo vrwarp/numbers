@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import ReceiptGrid, { type ReceiptSummary } from "./ReceiptGrid";
 import { readNdjsonStream } from "@/lib/ndjson";
 import type { ClaimStreamMessage } from "@/lib/claim-stream";
+import { prepareImageUpload } from "@/lib/image-client";
 import { useApiErrorMessage } from "@/lib/use-api-error";
 import { useModalDismiss } from "@/lib/use-modal-dismiss";
+
+/** Photo formats that can't carry transparency, so re-encoding them as a JPEG
+ *  at the server's own 1600px cap before the upload loses nothing extra. */
+const DOWNSCALE_TYPES = new Set(["image/jpeg", "image/heic", "image/heif"]);
 
 /**
  * Modal for adding receipts to an existing draft claim: pick from the Shoebox
@@ -32,6 +37,7 @@ export default function AddReceiptsDialog({
   const apiError = useApiErrorMessage();
   const fileInput = useRef<HTMLInputElement>(null);
   const [receipts, setReceipts] = useState<ReceiptSummary[] | null>(null);
+  const listLoaded = useRef(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [uploading, setUploading] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -54,6 +60,7 @@ export default function AddReceiptsDialog({
       return;
     }
     setReceipts((await res.json()).receipts);
+    listLoaded.current = true;
   }, [apiError, t]);
 
   useEffect(() => {
@@ -62,7 +69,13 @@ export default function AddReceiptsDialog({
 
   // Filter at render time so the fetch doesn't re-run when the parent re-renders
   // (excludeReceiptIds is a fresh array each time).
-  const offered = receipts?.filter((r) => !excludeReceiptIds.includes(r.id)) ?? null;
+  // Memoized so a tile tap or a progress tick hands ReceiptGrid the same array
+  // instead of re-filtering and re-laying-out the whole wall.
+  const offered = useMemo(() => {
+    if (!receipts) return null;
+    const excluded = new Set(excludeReceiptIds);
+    return receipts.filter((r) => !excluded.has(r.id));
+  }, [receipts, excludeReceiptIds]);
 
   // Stable identity — ReceiptGrid memoizes each tile on its props, so a fresh
   // handler every render would re-render the whole wall (see its perf note).
@@ -81,15 +94,27 @@ export default function AddReceiptsDialog({
     setError(null);
     try {
       const form = new FormData();
-      for (const f of Array.from(files)) form.append("files", f);
+      for (const f of Array.from(files)) {
+        form.append("files", DOWNSCALE_TYPES.has(f.type) ? await prepareImageUpload(f, null) : f);
+      }
       const res = await fetch("/api/receipts", { method: "POST", body: form });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("uploadFailed")));
-      const { receipts: created } = await res.json();
-      await load();
+      const created = (await res.json()).receipts as ReceiptSummary[];
+      if (listLoaded.current) {
+        // The response already describes the new rows (created oldest first;
+        // the list is newest first) — no need to re-download the whole list.
+        const ids = new Set(created.map((r) => r.id));
+        const fresh = created
+          .map((r) => ({ ...r, claims: [], annotation: "pending" as const }))
+          .reverse();
+        setReceipts((prev) => [...fresh, ...(prev ?? []).filter((r) => !ids.has(r.id))]);
+      } else {
+        await load();
+      }
       // A receipt uploaded from here is obviously meant for this claim.
       setSelected((prev) => {
         const next = new Set(prev);
-        for (const r of created as ReceiptSummary[]) next.add(r.id);
+        for (const r of created) next.add(r.id);
         return next;
       });
     } catch (e) {

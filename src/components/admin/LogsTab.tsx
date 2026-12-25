@@ -6,7 +6,7 @@
  * all AI calls, and the audit stream filters by action. Read-only.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 interface AuditRow {
@@ -50,32 +50,41 @@ export default function LogsTab() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  // The filters behind the lists on screen: a change to one refetches only its list.
+  const shown = useRef<{ action: string; extractionAll: boolean } | null>(null);
+
+  const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
       if (action) params.set("action", action);
       if (extractionAll) params.set("extraction", "all");
-      const res = await fetch(`/api/admin/logs?${params.toString()}`);
+      if (shown.current?.action === action) params.set("only", "extraction");
+      else if (shown.current?.extractionAll === extractionAll) params.set("only", "audit");
+      const res = await fetch(`/api/admin/logs?${params.toString()}`, { signal });
       if (!res.ok) throw new Error();
       const data = (await res.json()) as {
-        actions: string[];
-        audit: AuditRow[];
-        extraction: ExtractionRow[];
+        actions?: string[];
+        audit?: AuditRow[];
+        extraction?: ExtractionRow[];
       };
-      setActions(data.actions);
-      setAudit(data.audit);
-      setExtraction(data.extraction);
+      if (data.actions) setActions(data.actions);
+      if (data.audit) setAudit(data.audit);
+      if (data.extraction) setExtraction(data.extraction);
+      shown.current = { action, extractionAll };
     } catch {
-      setError(t("loadFailed"));
+      if (!signal.aborted) setError(t("loadFailed"));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [action, extractionAll, t]);
 
   useEffect(() => {
-    void load();
+    // A newer filter (or leaving the tab) makes the pending response useless.
+    const ctrl = new AbortController();
+    void load(ctrl.signal);
+    return () => ctrl.abort();
   }, [load]);
 
   return (

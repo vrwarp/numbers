@@ -203,9 +203,9 @@ The full landing spec (wave 3, with a degraded wave-1/2 mode of plain `?open=` l
 ### 3.5 Home card system: member invite · duty · closure (EP1 + EP6-duty + EP12;
 wave 2, size M + S island)
 
-One home-slot machinery (server-rendered + a ~20-line client island that fetches
-`/api/esign/badges` on the standard 90-second `useAutoRefresh` cadence — live
-appear/disappear, including kill-switch-off within one poll).
+One home-slot machinery (server-rendered + a ~20-line client island that listens for the
+answer to NavBar's own `/api/esign/badges` poll — `NAV_BADGES_EVENT`, the standard
+90-second cadence, no second request — live appear/disappear, including kill-switch-off within one poll).
 
 **Member invite** (indigo; audience: eligible, `identityStatus null|pending`, not in the
 duty cohort):

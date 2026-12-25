@@ -262,7 +262,6 @@ model Embedding {
   updatedAt    DateTime @updatedAt
 
   @@unique([kind, targetId, model])
-  @@index([model, userId])
 }
 
 // Durable work queue. One live row per (kind, targetId, model); re-triggering
@@ -297,7 +296,7 @@ model EmbeddingJob {
   updatedAt     DateTime  @updatedAt
 
   @@unique([kind, targetId, model])
-  @@index([status, priority, nextAttemptAt])
+  @@index([status, priority, createdAt])
   @@index([userId, status])
 }
 ```
@@ -564,9 +563,9 @@ caller's scope. Correctness details (SQLite, bilingual input):
   (each term against any of the columns) — "Costco folding chairs" narrows the
   "Costco" result set instead of vanishing because no single field contains the
   whole phrase.
-- Matching uses one raw `LOWER(col) LIKE ? ESCAPE '\'` query per kind with `%`/`_`
-  escaped in the term (Prisma `contains` on SQLite is ASCII-case-sensitive-partial
-  and does not escape wildcards). This is a **scoped table scan**, not an indexed
+- Matching uses one raw `col LIKE ? ESCAPE '\'` query per kind with `%`/`_`
+  escaped in the term (Prisma `contains` on SQLite does not escape wildcards; SQLite's
+  `LIKE` already folds ASCII case, which is all `LOWER()` would do). This is a **scoped table scan**, not an indexed
   lookup — fine at church scale, stated honestly.
 - Columns: `Receipt.merchant / note / originalName`, `LineItem.description`,
   `Reimbursement.claimDescription`. If any token parses as money after normalization
@@ -678,7 +677,8 @@ very period it's under most load (a 4-hour backfill finalizing a job every ~15 s
 - **Delta application**: the worker upserts/removes its own row in the in-process
   cache after each finalize — a per-job version bump + full reload would otherwise
   tax every search with a 40 MB `findMany` for the whole backfill. The version
-  counter forces a full reload only on delete/reset/rebuild.
+  counter forces a reload only on reset/rebuild, and a reload re-reads only the vectors
+  whose rows changed.
 - **Single-flight**: concurrent searches that do find a moved version share one
   in-flight reload promise; nobody loads the matrix twice.
 

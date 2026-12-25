@@ -10,7 +10,7 @@
  * (group, code) on save, so there is no manual reorder.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { mergeDefaultMinistries } from "@/lib/ministries";
@@ -62,6 +62,14 @@ export default function BudgetCategories() {
   const snapshot = useRef<Map<string, string>>(new Map());
   const newKey = useRef(0);
 
+  const adopt = useCallback((data: { rows: ApiRow[] }) => {
+    const mapped = data.rows.map((r, i) => ({ ...r, key: r.id ?? `new-${i}` }));
+    snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
+    setRows(mapped);
+    setOk(false);
+    setDefaultsResult(null);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/ministries?scope=all");
@@ -70,16 +78,11 @@ export default function BudgetCategories() {
         // Attach the payload so useThrownErrorMessage can translate the code.
         throw Object.assign(new Error((body as { error?: string } | null)?.error ?? "request failed"), { payload: body });
       }
-      const data = (await res.json()) as { rows: ApiRow[] };
-      const mapped = data.rows.map((r, i) => ({ ...r, key: r.id ?? `new-${i}` }));
-      snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
-      setRows(mapped);
-      setOk(false);
-      setDefaultsResult(null);
+      adopt((await res.json()) as { rows: ApiRow[] });
     } catch (err) {
       setError(thrown(err, t("loadFailed")));
     }
-  }, [t, thrown]);
+  }, [adopt, t, thrown]);
 
   useEffect(() => {
     void load();
@@ -90,7 +93,7 @@ export default function BudgetCategories() {
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetch("/api/positions");
+        const res = await fetch("/api/positions?members=0");
         if (res.ok) setPositions(((await res.json()) as { positions: PositionOption[] }).positions);
       } catch {
         /* leave positions empty */
@@ -131,20 +134,20 @@ export default function BudgetCategories() {
   const changed = (rows ?? []).filter((r) => snapshot.current.get(r.key) !== serialize(r)).length;
   const canSave = changed > 0 && invalid.size === 0 && !busy;
 
-  const patch = (key: string, next: Partial<ApiRow>) => {
+  const patch = useCallback((key: string, next: Partial<ApiRow>) => {
     setRows((rs) => (rs ?? []).map((r) => (r.key === key ? { ...r, ...next } : r)));
     setOk(false);
-  };
+  }, []);
   const renameGroup = (from: string, to: string) => {
     setRows((rs) => (rs ?? []).map((r) => (r.group === from ? { ...r, group: to } : r)));
     setOk(false);
   };
-  const removeUnsaved = (key: string) => {
+  const removeUnsaved = useCallback((key: string) => {
     // Only rows that never existed server-side may be removed outright —
     // saved rows retire via the Active toggle (archive-don't-delete).
     setRows((rs) => (rs ?? []).filter((r) => !(r.key === key && r.id === null)));
     setOk(false);
-  };
+  }, []);
   const addCategory = (group: string) => {
     const key = `add-${newKey.current++}`;
     setRows((rs) => [
@@ -211,7 +214,7 @@ export default function BudgetCategories() {
         // Attach the payload so useThrownErrorMessage can translate the code.
         throw Object.assign(new Error((body as { error?: string } | null)?.error ?? "request failed"), { payload: body });
       }
-      await load();
+      adopt((await res.json()) as { rows: ApiRow[] });
       setOk(true);
     } catch (err) {
       setError(thrown(err, t("saveFailed")));
@@ -348,75 +351,103 @@ function GroupCard({
         <span>{t("active")}</span>
       </div>
 
-      {rows.map((r) => {
-        const bad = invalid.has(r.key);
-        return (
-          <div key={r.key} className="border-t border-stone-100">
-          <div
-            className={`grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 pt-2 sm:grid-cols-[4.5rem_12rem_1fr_auto] ${
-              r.active ? "" : "opacity-60"
-            }`}
-            data-testid="ministry-row"
-          >
-            <input
-              className={`input px-2 text-center font-mono ${bad ? "border-red-400 ring-1 ring-red-300" : ""}`}
-              value={r.code}
-              inputMode="numeric"
-              maxLength={3}
-              placeholder="000"
-              aria-label={t("codeAria")}
-              onChange={(e) => onPatch(r.key, { code: e.target.value.replace(/\D/g, "").slice(0, 3) })}
-            />
-            <input
-              className={`input ${bad && !r.name.trim() ? "border-red-400 ring-1 ring-red-300" : ""} col-span-2 sm:col-span-1`}
-              value={r.name}
-              aria-label={t("nameAria")}
-              onChange={(e) => onPatch(r.key, { name: e.target.value })}
-            />
-            <input
-              className="input col-span-2 text-sm text-stone-600 sm:col-span-1"
-              value={r.description}
-              placeholder={t("descriptionPlaceholder")}
-              aria-label={t("description")}
-              data-testid="ministry-description"
-              onChange={(e) => onPatch(r.key, { description: e.target.value })}
-            />
-            {r.id === null && (
-              <button
-                type="button"
-                className="justify-self-end rounded-full px-2 py-1 text-xs font-semibold text-stone-400 hover:bg-red-50 hover:text-red-600"
-                onClick={() => onRemove(r.key)}
-                aria-label={t("removeUnsavedAria", { name: r.name || r.code || t("newCategoryFallback") })}
-                data-testid="ministry-remove-unsaved"
-              >
-                ✕
-              </button>
-            )}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={r.active}
-              onClick={() => onPatch(r.key, { active: !r.active })}
-              className={`justify-self-end rounded-full px-2.5 py-1 text-xs font-semibold ${
-                r.active ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"
-              }`}
-              data-testid="ministry-active-toggle"
-            >
-              {r.active ? t("active") : t("archived")}
-            </button>
-          </div>
-          <DefaultApproverRow
-            row={r}
-            positions={positions}
-            positionsById={positionsById}
-            onPatch={onPatch}
-          />
-          </div>
-        );
-      })}
+      {rows.map((r) => (
+        <CategoryRow
+          key={r.key}
+          row={r}
+          bad={invalid.has(r.key)}
+          positions={positions}
+          positionsById={positionsById}
+          onPatch={onPatch}
+          onRemove={onRemove}
+        />
+      ))}
     </div>
   );
 }
+
+/** Memoized: the catalog runs to dozens of rows, each with a position picker,
+ *  and only the row being typed in changes identity per keystroke. */
+const CategoryRow = memo(function CategoryRow({
+  row: r,
+  bad,
+  positions,
+  positionsById,
+  onPatch,
+  onRemove,
+}: {
+  row: Row;
+  bad: boolean;
+  positions: PositionOption[];
+  positionsById: Map<string, PositionOption>;
+  onPatch: (key: string, next: Partial<ApiRow>) => void;
+  onRemove: (key: string) => void;
+}) {
+  const t = useTranslations("Ministries");
+  return (
+    <div className="border-t border-stone-100">
+    <div
+      className={`grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 pt-2 sm:grid-cols-[4.5rem_12rem_1fr_auto] ${
+        r.active ? "" : "opacity-60"
+      }`}
+      data-testid="ministry-row"
+    >
+      <input
+        className={`input px-2 text-center font-mono ${bad ? "border-red-400 ring-1 ring-red-300" : ""}`}
+        value={r.code}
+        inputMode="numeric"
+        maxLength={3}
+        placeholder="000"
+        aria-label={t("codeAria")}
+        onChange={(e) => onPatch(r.key, { code: e.target.value.replace(/\D/g, "").slice(0, 3) })}
+      />
+      <input
+        className={`input ${bad && !r.name.trim() ? "border-red-400 ring-1 ring-red-300" : ""} col-span-2 sm:col-span-1`}
+        value={r.name}
+        aria-label={t("nameAria")}
+        onChange={(e) => onPatch(r.key, { name: e.target.value })}
+      />
+      <input
+        className="input col-span-2 text-sm text-stone-600 sm:col-span-1"
+        value={r.description}
+        placeholder={t("descriptionPlaceholder")}
+        aria-label={t("description")}
+        data-testid="ministry-description"
+        onChange={(e) => onPatch(r.key, { description: e.target.value })}
+      />
+      {r.id === null && (
+        <button
+          type="button"
+          className="justify-self-end rounded-full px-2 py-1 text-xs font-semibold text-stone-400 hover:bg-red-50 hover:text-red-600"
+          onClick={() => onRemove(r.key)}
+          aria-label={t("removeUnsavedAria", { name: r.name || r.code || t("newCategoryFallback") })}
+          data-testid="ministry-remove-unsaved"
+        >
+          ✕
+        </button>
+      )}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={r.active}
+        onClick={() => onPatch(r.key, { active: !r.active })}
+        className={`justify-self-end rounded-full px-2.5 py-1 text-xs font-semibold ${
+          r.active ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"
+        }`}
+        data-testid="ministry-active-toggle"
+      >
+        {r.active ? t("active") : t("archived")}
+      </button>
+    </div>
+    <DefaultApproverRow
+      row={r}
+      positions={positions}
+      positionsById={positionsById}
+      onPatch={onPatch}
+    />
+    </div>
+  );
+});
 
 /** The per-category "Default approver" sub-line: a Position picker plus a live
  *  "routes to" preview of the holder who would be pre-filled (the first

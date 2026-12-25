@@ -14,7 +14,7 @@
  * chip stays visible, labeled by raw code once it leaves the active list).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useThrownErrorMessage } from "@/lib/use-api-error";
 import { roleLabelKey } from "@/lib/role-label";
@@ -67,6 +67,22 @@ export default function Teams() {
   const snapshot = useRef<Map<string, string>>(new Map());
   const newKey = useRef(0);
 
+  const adopt = useCallback((data: { teams: ApiTeam[]; members: MemberOption[] }) => {
+    const mapped: Row[] = data.teams.map((tm) => ({
+      key: tm.id,
+      id: tm.id,
+      name: tm.name,
+      description: tm.description,
+      active: tm.active,
+      memberIds: tm.members.map((m) => m.userId),
+      codes: tm.codes,
+    }));
+    snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
+    setRows(mapped);
+    setMembers(data.members);
+    setOk(false);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/teams");
@@ -75,24 +91,11 @@ export default function Teams() {
         // Attach the payload so useThrownErrorMessage can translate the code.
         throw Object.assign(new Error((body as { error?: string } | null)?.error ?? "request failed"), { payload: body });
       }
-      const data = (await res.json()) as { teams: ApiTeam[]; members: MemberOption[] };
-      const mapped: Row[] = data.teams.map((tm) => ({
-        key: tm.id,
-        id: tm.id,
-        name: tm.name,
-        description: tm.description,
-        active: tm.active,
-        memberIds: tm.members.map((m) => m.userId),
-        codes: tm.codes,
-      }));
-      snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
-      setRows(mapped);
-      setMembers(data.members);
-      setOk(false);
+      adopt((await res.json()) as { teams: ApiTeam[]; members: MemberOption[] });
     } catch (err) {
       setError(thrown(err, t("loadFailed")));
     }
-  }, [t, thrown]);
+  }, [adopt, t, thrown]);
 
   useEffect(() => {
     void load();
@@ -123,10 +126,10 @@ export default function Teams() {
   const changed = (rows ?? []).filter((r) => snapshot.current.get(r.key) !== serialize(r)).length;
   const canSave = changed > 0 && invalid.size === 0 && !busy;
 
-  const patch = (key: string, next: Partial<Row>) => {
+  const patch = useCallback((key: string, next: Partial<Row>) => {
     setRows((rs) => (rs ?? []).map((r) => (r.key === key ? { ...r, ...next } : r)));
     setOk(false);
-  };
+  }, []);
   const addTeam = () => {
     const key = `add-${newKey.current++}`;
     setRows((rs) => [
@@ -163,7 +166,7 @@ export default function Teams() {
         // Attach the payload so useThrownErrorMessage can translate the code.
         throw Object.assign(new Error((body as { error?: string } | null)?.error ?? "request failed"), { payload: body });
       }
-      await load();
+      adopt((await res.json()) as { teams: ApiTeam[]; members: MemberOption[] });
       setOk(true);
     } catch (err) {
       setError(thrown(err, t("saveFailed")));
@@ -229,7 +232,52 @@ export default function Teams() {
   );
 }
 
-function TeamCard({
+/** Memoized apart from its card so typing a name doesn't rebuild an option per
+ *  church member. */
+const AddMemberSelect = memo(function AddMemberSelect({
+  rowKey,
+  memberIds,
+  members,
+  onPatch,
+}: {
+  rowKey: string;
+  memberIds: string[];
+  members: MemberOption[];
+  onPatch: (key: string, next: Partial<Row>) => void;
+}) {
+  const t = useTranslations("Teams");
+  const tRole = useTranslations("Common.role");
+  const roleLabel = (r: string) => {
+    const key = roleLabelKey(r);
+    return key ? tRole(key) : r;
+  };
+  const available = members.filter((m) => !memberIds.includes(m.userId));
+  if (available.length === 0) return null;
+  return (
+    <label className="mt-3 block text-xs font-medium text-stone-500">
+      {t("addMember")}
+      <select
+        className="input mt-1 text-sm"
+        value=""
+        onChange={(e) => {
+          if (e.target.value) onPatch(rowKey, { memberIds: [...memberIds, e.target.value] });
+        }}
+        data-testid="add-team-member"
+      >
+        <option value="">{t("choosePerson")}</option>
+        {available.map((m) => (
+          <option key={m.userId} value={m.userId}>
+            {m.name} — {m.email} ({roleLabel(m.role)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+});
+
+/** Memoized: each card renders an option per church member and per category, so
+ *  only the card being edited should re-render on a keystroke. */
+const TeamCard = memo(function TeamCard({
   row,
   bad,
   members,
@@ -253,11 +301,7 @@ function TeamCard({
     return key ? tRole(key) : r;
   };
 
-  const availableMembers = members.filter((m) => !row.memberIds.includes(m.userId));
   const availableCodes = catalog.filter((e) => !row.codes.includes(e.code));
-  const addMember = (userId: string) => {
-    if (userId) onPatch(row.key, { memberIds: [...row.memberIds, userId] });
-  };
   const removeMember = (userId: string) =>
     onPatch(row.key, { memberIds: row.memberIds.filter((id) => id !== userId) });
   const addCode = (value: string) => {
@@ -393,25 +437,13 @@ function TeamCard({
             );
           })}
         </div>
-        {availableMembers.length > 0 && (
-          <label className="mt-3 block text-xs font-medium text-stone-500">
-            {t("addMember")}
-            <select
-              className="input mt-1 text-sm"
-              value=""
-              onChange={(e) => addMember(e.target.value)}
-              data-testid="add-team-member"
-            >
-              <option value="">{t("choosePerson")}</option>
-              {availableMembers.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name} — {m.email} ({roleLabel(m.role)})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <AddMemberSelect
+          rowKey={row.key}
+          memberIds={row.memberIds}
+          members={members}
+          onPatch={onPatch}
+        />
       </div>
     </div>
   );
-}
+});

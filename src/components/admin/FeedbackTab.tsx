@@ -50,6 +50,21 @@ interface Report {
   hasScreenshot: boolean;
 }
 
+/** The pretty-printed bundle (up to 24 KB a report) is built only once opened. */
+function Diagnostics({ label, value }: { label: string; value: unknown }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="mt-2" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer text-[11px] text-stone-400">{label}</summary>
+      {open && (
+        <pre className="mt-1 max-h-64 overflow-auto rounded bg-stone-50 p-2 font-mono text-[11px] leading-snug text-stone-600">
+          {JSON.stringify(value, null, 2)}
+        </pre>
+      )}
+    </details>
+  );
+}
+
 const STATUS_FILTERS = ["", "new", "triaged", "closed"] as const;
 
 const CATEGORY_EMOJI: Record<string, string> = {
@@ -72,24 +87,27 @@ export default function FeedbackTab() {
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
       const params = filter ? `?status=${filter}` : "";
-      const res = await fetch(`/api/admin/feedback${params}`);
+      const res = await fetch(`/api/admin/feedback${params}`, { signal });
       if (!res.ok) throw new Error();
       const data = (await res.json()) as { reports: Report[] };
       setReports(data.reports);
     } catch {
-      setError(t("loadFailed"));
+      if (!signal?.aborted) setError(t("loadFailed"));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filter, t]);
 
   useEffect(() => {
-    void load();
+    // A newer filter (or leaving the tab) makes the pending response useless.
+    const ctrl = new AbortController();
+    void load(ctrl.signal);
+    return () => ctrl.abort();
   }, [load]);
 
   const setStatus = useCallback(
@@ -213,6 +231,8 @@ export default function FeedbackTab() {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={`/api/admin/feedback/${r.id}/screenshot`}
                     alt={t("feedbackScreenshot")}
                     className="max-h-40 rounded-lg border border-stone-200"
@@ -220,14 +240,7 @@ export default function FeedbackTab() {
                 </a>
               ) : null}
 
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[11px] text-stone-400">
-                  {t("feedbackDiagnostics")}
-                </summary>
-                <pre className="mt-1 max-h-64 overflow-auto rounded bg-stone-50 p-2 font-mono text-[11px] leading-snug text-stone-600">
-                  {JSON.stringify(r.diagnostics, null, 2)}
-                </pre>
-              </details>
+              <Diagnostics label={t("feedbackDiagnostics")} value={r.diagnostics} />
 
               <div className="mt-2 flex flex-wrap gap-2">
                 <button

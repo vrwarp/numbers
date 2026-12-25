@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/locales";
 import { isLocale } from "@/lib/locales";
 import type { NotificationParams } from "./catalog";
 import { KIND_SPECS, eventExpired, isNotificationKind } from "./catalog";
-import { composePush } from "./compose";
+import { composePush, type ComposedPush } from "./compose";
 import { backoffMs, recipientWantsPush } from "./policy";
 import { sendPush } from "./send";
 import { isPushConfigured, isPushPaused, quietHoldForKind } from "./settings";
@@ -28,6 +28,13 @@ const TOKEN_PRUNE_MS = 270 * 24 * 60 * 60_000;
 /** NotificationJob retention (§11): rows are the send log + activity list. */
 const JOB_RETENTION_MS = 90 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
+/** Expired leases only exist after a crash or a failed finalize, so the sweep
+ *  runs at boot and then periodically — not once per poll and per job. */
+const RECLAIM_EVERY_MS = 30_000;
+/** lastSendOkAt feeds windows measured in months; a day-fresh stamp is enough. */
+const SEND_OK_REFRESH_MS = 24 * 60 * 60_000;
+
+let lastReclaimAt = 0;
 
 function pollMs(): number {
   return Number(configValue("NOTIFY_POLL_MS") ?? 15_000);
@@ -69,10 +76,13 @@ async function processOne(): Promise<boolean> {
   if (!isPushConfigured() || isPushPaused()) return false;
   const now = new Date();
 
-  await prisma.notificationJob.updateMany({
-    where: { status: "running", leaseExpiresAt: { lt: now } },
-    data: { status: "queued", nextAttemptAt: now, leaseExpiresAt: null },
-  });
+  if (now.getTime() - lastReclaimAt >= RECLAIM_EVERY_MS) {
+    await prisma.notificationJob.updateMany({
+      where: { status: "running", leaseExpiresAt: { lt: now } },
+      data: { status: "queued", nextAttemptAt: now, leaseExpiresAt: null },
+    });
+    lastReclaimAt = now.getTime();
+  }
 
   const job = await prisma.notificationJob.findFirst({
     where: { status: "queued", nextAttemptAt: { lte: now } },
@@ -146,34 +156,59 @@ async function processOne(): Promise<boolean> {
     const count =
       kind === "finance-queue" ? await prisma.reimbursement.count({ where: { status: "approved" } }) : 1;
 
+    const composedByLocale = new Map<Locale, ComposedPush>();
+    const composeFor = (locale: Locale): ComposedPush => {
+      let composed = composedByLocale.get(locale);
+      if (!composed) {
+        composed = composePush(kind, params, { locale, discreet: user.notifyDiscreet, count });
+        composedByLocale.set(locale, composed);
+      }
+      return composed;
+    };
+    // One recipient's devices are independent endpoints: send side by side so
+    // the last device doesn't wait on every earlier network round trip.
+    const results = await Promise.all(
+      tokens.map((token) => {
+        const { title, body } = composeFor(
+          isLocale(token.locale) ? token.locale : isLocale(user.locale) ? user.locale : "en"
+        );
+        return sendPush({
+          token: token.token,
+          kind,
+          recipientId: user.id,
+          targetId: job.targetId,
+          title,
+          body,
+          route: KIND_SPECS[kind].route(job.targetId),
+        });
+      })
+    );
+
     let anyOk = false;
     let transientError = "";
-    for (const token of tokens) {
-      const locale: Locale = isLocale(token.locale) ? token.locale : isLocale(user.locale) ? user.locale : "en";
-      const { title, body } = composePush(kind, params, {
-        locale,
-        discreet: user.notifyDiscreet,
-        count,
-      });
-      const result = await sendPush({
-        token: token.token,
-        kind,
-        recipientId: user.id,
-        targetId: job.targetId,
-        title,
-        body,
-        route: KIND_SPECS[kind].route(job.targetId),
-      });
+    const sentAt = new Date();
+    const staleOkIds: string[] = [];
+    const deadIds: string[] = [];
+    results.forEach((result, i) => {
+      const token = tokens[i];
       if (result.ok) {
         anyOk = true;
-        await prisma.pushToken
-          .update({ where: { id: token.id }, data: { lastSendOkAt: new Date() } })
-          .catch(() => {});
+        if (!token.lastSendOkAt || sentAt.getTime() - token.lastSendOkAt.getTime() >= SEND_OK_REFRESH_MS) {
+          staleOkIds.push(token.id);
+        }
       } else if (result.prune) {
-        await prisma.pushToken.delete({ where: { id: token.id } }).catch(() => {});
+        deadIds.push(token.id);
       } else {
         transientError = result.error;
       }
+    });
+    if (staleOkIds.length > 0) {
+      await prisma.pushToken
+        .updateMany({ where: { id: { in: staleOkIds } }, data: { lastSendOkAt: sentAt } })
+        .catch(() => {});
+    }
+    if (deadIds.length > 0) {
+      await prisma.pushToken.deleteMany({ where: { id: { in: deadIds } } }).catch(() => {});
     }
 
     if (anyOk) {
@@ -220,12 +255,20 @@ async function prune(): Promise<void> {
 export function startNotificationWorker(): { stop(): void } {
   let stopped = false;
   let wake: (() => void) | null = null;
-  (globalThis as { __notifyWake?: () => void }).__notifyWake = () => wake?.();
+  // An enqueue that lands while the loop is mid-pass has nothing to wake yet;
+  // remember it so the loop re-checks instead of sleeping a whole poll.
+  let wakePending = false;
+  (globalThis as { __notifyWake?: () => void }).__notifyWake = () => {
+    wakePending = true;
+    wake?.();
+  };
+  lastReclaimAt = 0;
 
   superviseWorkerLoop("notification worker", () => stopped, async () => {
     let lastPrune = 0;
     while (!stopped) {
       let didWork = false;
+      wakePending = false;
       try {
         didWork = await processOne();
         if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
@@ -235,10 +278,13 @@ export function startNotificationWorker(): { stop(): void } {
       } catch (err) {
         console.error("notification worker error:", err);
       }
-      if (!didWork) {
+      if (!didWork && !wakePending && !stopped) {
         await new Promise<void>((resolve) => {
-          wake = resolve;
-          setTimeout(resolve, pollMs());
+          const timer = setTimeout(resolve, pollMs());
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
         });
         wake = null;
       }

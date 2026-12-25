@@ -6,6 +6,7 @@ import { composeDescription } from "@/lib/ai/compose";
 import { computeLineItemChanges } from "@/lib/audit";
 import { parseDollarsToCents } from "@/lib/money";
 
+import { claimTotal, recomputeClaimTotal } from "@/lib/claim-edits";
 import { enqueueClaimEmbeddingDebounced, enqueueReceiptEmbedding } from "@/lib/embeddings/queue";
 import { completeAnnotationJobs } from "@/lib/extraction/queue";
 
@@ -47,19 +48,23 @@ export async function PATCH(
 
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
-      include: { receipts: { select: { receiptId: true } } },
+      select: {
+        status: true,
+        receipts: { where: { receiptId }, select: { receiptId: true } },
+        lineItems: { where: { receiptId } },
+      },
     });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
     if (reimbursement.status !== "draft") {
       throw new ApiError(409, "Claim already generated; line items are frozen", "claimFrozen");
     }
-    if (!reimbursement.receipts.some((rr) => rr.receiptId === receiptId)) {
+    if (reimbursement.receipts.length === 0) {
       throw new ApiError(404, "Receipt not found in this claim", "receiptNotOnClaim");
     }
 
     // The placeholder is the receipt's lone row; if it has been split already
     // there is no single row to fill — edit the rows directly instead.
-    const rows = await prisma.lineItem.findMany({ where: { reimbursementId: id, receiptId } });
+    const rows = reimbursement.lineItems;
     if (rows.length !== 1) {
       throw new ApiError(409, "This receipt's row has already been edited — adjust it directly", "rowAlreadyEdited");
     }
@@ -81,7 +86,7 @@ export async function PATCH(
     const patch = { description, amountCents: totalCents - refundCents, isVerified: false };
     const changes = computeLineItemChanges(row, patch);
 
-    const [, updated] = await prisma.$transaction([
+    const [, updated, totals] = await prisma.$transaction([
       // The human transcription becomes the receipt's durable annotation:
       // future claims consume it directly, and source="manual" tells the
       // background worker this row is never its to overwrite.
@@ -96,8 +101,10 @@ export async function PATCH(
           annotatedAt: new Date(),
           annotationSource: "manual",
         },
+        select: { id: true },
       }),
       prisma.lineItem.update({ where: { id: row.id }, data: patch }),
+      recomputeClaimTotal(id),
       prisma.auditEvent.create({
         data: {
           userId,
@@ -109,16 +116,12 @@ export async function PATCH(
       }),
     ]);
 
-    const items = await prisma.lineItem.findMany({ where: { reimbursementId: id } });
-    const totalClaimCents = items.reduce((s, it) => (it.isExcluded ? s : s + it.amountCents), 0);
-    await prisma.reimbursement.update({ where: { id }, data: { totalCents: totalClaimCents } });
-
     // Manual entry restamps the receipt + changes draft content (§5.2).
     enqueueReceiptEmbedding(receiptId, userId);
     enqueueClaimEmbeddingDebounced(id, userId);
     // The human transcription supersedes any queued/running AI read.
     completeAnnotationJobs([receiptId]);
-    return NextResponse.json({ lineItem: updated, totalCents: totalClaimCents });
+    return NextResponse.json({ lineItem: updated, totalCents: claimTotal(totals) });
   });
 }
 
@@ -138,24 +141,32 @@ export async function DELETE(
 
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
-      include: { receipts: { include: { receipt: { select: { originalName: true } } } } },
+      select: {
+        status: true,
+        _count: { select: { receipts: true } },
+        receipts: { where: { receiptId }, select: { receipt: { select: { originalName: true } } } },
+        lineItems: {
+          where: { receiptId },
+          select: { id: true, description: true, amountCents: true },
+        },
+      },
     });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
     if (reimbursement.status !== "draft") {
       throw new ApiError(409, "Claim already generated; receipts are frozen", "claimReceiptsFrozen");
     }
-    const joined = reimbursement.receipts.find((rr) => rr.receiptId === receiptId);
+    const joined = reimbursement.receipts[0];
     if (!joined) throw new ApiError(404, "Receipt not found in this claim", "receiptNotOnClaim");
-    if (reimbursement.receipts.length === 1) {
+    if (reimbursement._count.receipts === 1) {
       throw new ApiError(409, "This is the only receipt in the claim — discard the claim instead", "lastReceiptOnClaim");
     }
 
-    const removed = await prisma.lineItem.findMany({ where: { reimbursementId: id, receiptId } });
-    await prisma.$transaction([
+    const [, , totals] = await prisma.$transaction([
       prisma.lineItem.deleteMany({ where: { reimbursementId: id, receiptId } }),
       prisma.reimbursementReceipt.delete({
         where: { reimbursementId_receiptId: { reimbursementId: id, receiptId } },
       }),
+      recomputeClaimTotal(id),
       prisma.auditEvent.create({
         data: {
           userId,
@@ -164,7 +175,7 @@ export async function DELETE(
           detail: JSON.stringify({
             receiptId,
             originalName: joined.receipt.originalName,
-            removedLineItems: removed.map((it) => ({
+            removedLineItems: reimbursement.lineItems.map((it) => ({
               id: it.id,
               description: it.description,
               amountCents: it.amountCents,
@@ -174,11 +185,7 @@ export async function DELETE(
       }),
     ]);
 
-    const items = await prisma.lineItem.findMany({ where: { reimbursementId: id } });
-    const totalCents = items.reduce((s, it) => (it.isExcluded ? s : s + it.amountCents), 0);
-    await prisma.reimbursement.update({ where: { id }, data: { totalCents } });
-
     enqueueClaimEmbeddingDebounced(id, userId);
-    return NextResponse.json({ ok: true, totalCents });
+    return NextResponse.json({ ok: true, totalCents: claimTotal(totals) });
   });
 }

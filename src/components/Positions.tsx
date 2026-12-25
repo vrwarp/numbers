@@ -13,7 +13,7 @@
  * budget-category catalog so archiving a position in use is a visible decision.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useThrownErrorMessage } from "@/lib/use-api-error";
@@ -70,6 +70,8 @@ const ROLE_STYLE: Record<string, string> = {
 const serialize = (r: Row) =>
   JSON.stringify([r.name, r.nameZhHans, r.nameZhHant, r.description, r.active, r.holderIds]);
 
+const NO_CATEGORIES: string[] = [];
+
 export default function Positions() {
   const t = useTranslations("Positions");
   const thrown = useThrownErrorMessage();
@@ -87,6 +89,24 @@ export default function Positions() {
   const snapshot = useRef<Map<string, string>>(new Map());
   const newKey = useRef(0);
 
+  const adopt = useCallback((data: { positions: ApiPosition[]; members: Member[] }) => {
+    const mapped: Row[] = data.positions.map((p) => ({
+      key: p.id,
+      id: p.id,
+      name: p.name,
+      nameZhHans: p.nameZhHans ?? "",
+      nameZhHant: p.nameZhHant ?? "",
+      description: p.description,
+      active: p.active,
+      holderIds: p.holders.map((h) => h.userId),
+    }));
+    snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
+    setRows(mapped);
+    setMembers(data.members);
+    setPendingDelete(new Set());
+    setOk(false);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const [posRes, minRes] = await Promise.all([
@@ -94,22 +114,7 @@ export default function Positions() {
         fetch("/api/ministries?scope=all"),
       ]);
       if (!posRes.ok) throw new Error((await posRes.json().catch(() => null))?.error);
-      const data = (await posRes.json()) as { positions: ApiPosition[]; members: Member[] };
-      const mapped: Row[] = data.positions.map((p) => ({
-        key: p.id,
-        id: p.id,
-        name: p.name,
-        nameZhHans: p.nameZhHans ?? "",
-        nameZhHant: p.nameZhHant ?? "",
-        description: p.description,
-        active: p.active,
-        holderIds: p.holders.map((h) => h.userId),
-      }));
-      snapshot.current = new Map(mapped.map((r) => [r.key, serialize(r)]));
-      setRows(mapped);
-      setMembers(data.members);
-      setPendingDelete(new Set());
-      setOk(false);
+      adopt((await posRes.json()) as { positions: ApiPosition[]; members: Member[] });
       // "Used by <categories>" — best-effort; a failure just hides the list.
       if (minRes.ok) {
         const min = (await minRes.json()) as {
@@ -127,7 +132,7 @@ export default function Positions() {
     } catch (err) {
       setError(thrown(err, t("loadFailed")));
     }
-  }, [t, thrown]);
+  }, [adopt, t, thrown]);
 
   useEffect(() => {
     void load();
@@ -147,14 +152,14 @@ export default function Positions() {
 
   // A never-saved row just disappears; a saved one opens a confirm (it may be a
   // budget-category default) and, once confirmed, is staged for hard-delete.
-  const requestDelete = (row: Row) => {
+  const requestDelete = useCallback((row: Row) => {
     if (!row.id) {
       setRows((rs) => (rs ?? []).filter((r) => r.key !== row.key));
       setOk(false);
       return;
     }
     setConfirmRow(row);
-  };
+  }, []);
   const confirmDelete = () => {
     const row = confirmRow;
     if (!row) return;
@@ -164,10 +169,10 @@ export default function Positions() {
     setOk(false);
   };
 
-  const patch = (key: string, next: Partial<Row>) => {
+  const patch = useCallback((key: string, next: Partial<Row>) => {
     setRows((rs) => (rs ?? []).map((r) => (r.key === key ? { ...r, ...next } : r)));
     setOk(false);
-  };
+  }, []);
   const addPosition = () => {
     const key = `add-${newKey.current++}`;
     setRows((rs) => [
@@ -224,7 +229,9 @@ export default function Positions() {
         // Attach the payload so useThrownErrorMessage can translate the code.
         throw Object.assign(new Error((body as { error?: string } | null)?.error ?? "request failed"), { payload: body });
       }
-      await load();
+      // "Used by" can't change here beyond a deleted position's own card, which
+      // is already gone — so the PUT response is all the editor needs.
+      adopt((await res.json()) as { positions: ApiPosition[]; members: Member[] });
       setOk(true);
     } catch (err) {
       setError(thrown(err, t("saveFailed")));
@@ -296,7 +303,7 @@ export default function Positions() {
           bad={invalid.has(r.key)}
           members={members}
           memberById={memberById}
-          usedByCategories={r.id ? usedBy.get(r.id) ?? [] : []}
+          usedByCategories={(r.id && usedBy.get(r.id)) || NO_CATEGORIES}
           onPatch={patch}
           onDelete={requestDelete}
         />
@@ -357,7 +364,52 @@ function EligibilityBadge({ eligibility }: { eligibility: ApproverEligibility })
   );
 }
 
-function PositionCard({
+/** Memoized apart from its card so typing a name doesn't rebuild an option per
+ *  church member. */
+const AddHolderSelect = memo(function AddHolderSelect({
+  rowKey,
+  holderIds,
+  members,
+  onPatch,
+}: {
+  rowKey: string;
+  holderIds: string[];
+  members: Member[];
+  onPatch: (key: string, next: Partial<Row>) => void;
+}) {
+  const t = useTranslations("Positions");
+  const tRole = useTranslations("Common.role");
+  const roleLabel = (r: string) => {
+    const key = roleLabelKey(r);
+    return key ? tRole(key) : r;
+  };
+  const available = members.filter((m) => !holderIds.includes(m.userId));
+  if (available.length === 0) return null;
+  return (
+    <label className="mt-3 block text-xs font-medium text-stone-500">
+      {t("addHolder")}
+      <select
+        className="input mt-1 text-sm"
+        value=""
+        onChange={(e) => {
+          if (e.target.value) onPatch(rowKey, { holderIds: [...holderIds, e.target.value] });
+        }}
+        data-testid="add-holder"
+      >
+        <option value="">{t("choosePerson")}</option>
+        {available.map((m) => (
+          <option key={m.userId} value={m.userId}>
+            {m.name} ({roleLabel(m.role)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+});
+
+/** Memoized: each card renders an option per church member, so only the card
+ *  being edited should re-render on a keystroke. */
+const PositionCard = memo(function PositionCard({
   row,
   bad,
   members,
@@ -387,10 +439,6 @@ function PositionCard({
   // localization keys off. Custom, treasurer-authored roles stay editable.
   const isBuiltin = builtinPositionKey(row.name) !== null;
 
-  const available = members.filter((m) => !row.holderIds.includes(m.userId));
-  const addHolder = (userId: string) => {
-    if (userId) onPatch(row.key, { holderIds: [...row.holderIds, userId] });
-  };
   const removeHolder = (userId: string) =>
     onPatch(row.key, { holderIds: row.holderIds.filter((id) => id !== userId) });
   const makePrimary = (userId: string) =>
@@ -544,25 +592,13 @@ function PositionCard({
             );
           })}
         </div>
-        {available.length > 0 && (
-          <label className="mt-3 block text-xs font-medium text-stone-500">
-            {t("addHolder")}
-            <select
-              className="input mt-1 text-sm"
-              value=""
-              onChange={(e) => addHolder(e.target.value)}
-              data-testid="add-holder"
-            >
-              <option value="">{t("choosePerson")}</option>
-              {available.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name} ({roleLabel(m.role)})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <AddHolderSelect
+          rowKey={row.key}
+          holderIds={row.holderIds}
+          members={members}
+          onPatch={onPatch}
+        />
       </div>
     </div>
   );
-}
+});

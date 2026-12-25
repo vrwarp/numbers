@@ -6,12 +6,23 @@
  * packet pages, the offline bundle attachment, and any legacy restamping.
  */
 
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import qrcode from "qrcode-generator";
+import {
+  PDFDocument,
+  StandardFonts,
+  fill,
+  popGraphicsState,
+  pushGraphicsState,
+  rectangle,
+  rgb,
+  setFillingRgbColor,
+  type PDFFont,
+  type PDFOperator,
+} from "pdf-lib";
 import type { SignatureRecord } from "@prisma/client";
 import { fingerprintDisplay, keyFingerprint } from "./canonical";
 import { embedCjkFont } from "@/lib/pdf/fonts";
 import { toEncodableText } from "@/lib/pdf/generate";
+import { qrMatrix } from "@/lib/pdf/qr";
 
 export interface CoverInput {
   claimId: string;
@@ -120,28 +131,27 @@ export async function drawCertificateCover(doc: PDFDocument, input: CoverInput):
 
   // QR to the live verification page, when the deployment knows its origin.
   if (input.baseUrl && input.publicToken) {
-    const qr = qrcode(0, "M");
-    qr.addData(`${input.baseUrl}/v/${input.publicToken}`);
-    qr.make();
-    const n = qr.getModuleCount();
+    const matrix = qrMatrix(`${input.baseUrl}/v/${input.publicToken}`);
+    const n = matrix.length;
     const size = 110;
     const cell = size / n;
     const x0 = 612 - 56 - size;
     const y0 = 792 - 56 - size;
     page.drawRectangle({ x: x0 - 4, y: y0 - 4, width: size + 8, height: size + 8, color: rgb(1, 1, 1) });
+    // One path, one fill, horizontal runs merged — see drawQrModules in
+    // lib/pdf/qr.ts for what a save/rect/fill/restore per module costs.
+    const ops: PDFOperator[] = [pushGraphicsState(), setFillingRgbColor(0.1, 0.09, 0.08)];
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
-        if (qr.isDark(r, c)) {
-          page.drawRectangle({
-            x: x0 + c * cell,
-            y: y0 + (n - 1 - r) * cell,
-            width: cell,
-            height: cell,
-            color: rgb(0.1, 0.09, 0.08),
-          });
-        }
+        if (!matrix[r][c]) continue;
+        let end = c;
+        while (end + 1 < n && matrix[r][end + 1]) end += 1;
+        ops.push(rectangle(x0 + c * cell, y0 + (n - 1 - r) * cell, (end - c + 1) * cell, cell));
+        c = end;
       }
     }
+    ops.push(fill(), popGraphicsState());
+    page.pushOperators(...ops);
     page.drawText("scan to verify", {
       x: x0 + 22,
       y: y0 - 14,

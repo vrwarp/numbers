@@ -160,8 +160,16 @@ export async function setupPhrase(env: DeviceEnv): Promise<string> {
 export async function recoverWithPhrase(env: DeviceEnv, mnemonic: string): Promise<void> {
   const cp = await lib(env);
   const words = mnemonic.trim().toLowerCase().split(/\s+/).join(" ");
-  const { amk, amkId } = await cp.recoverAmkWithPhrase(words);
-  await cp.registerCurrentDevice(amk, amkId);
+  const before = await cp.recoverAmkWithPhrase(words);
+  try {
+    await cp.registerCurrentDevice(before.amk, before.amkId);
+  } catch (err) {
+    // A device removed meanwhile rotated the key, and the store refuses a
+    // registration built on the retired one. Start again from the new key.
+    const { amk, amkId } = await cp.recoverAmkWithPhrase(words);
+    if (amkId === before.amkId) throw err;
+    await cp.registerCurrentDevice(amk, amkId);
+  }
 }
 
 /**

@@ -49,6 +49,7 @@ async function vouchCapacityFor(userId: string): Promise<boolean> {
   const others = await prisma.signerIdentity.findMany({
     where: { status: "attested", userId: { not: userId } },
     select: { user: { select: { role: true } } },
+    take: 2, // two is already the answer — never load the roster to count it
   });
   if (others.length >= 2) return true;
   return others.some((o) =>
@@ -56,7 +57,12 @@ async function vouchCapacityFor(userId: string): Promise<boolean> {
   );
 }
 
-export async function esignSetupSnapshot(userId: string): Promise<EsignSetupSnapshot> {
+/** `homeCard: false` skips the home slot's own queries for callers that only
+ *  read the setup state. */
+export async function esignSetupSnapshot(
+  userId: string,
+  opts: { homeCard?: boolean } = {}
+): Promise<EsignSetupSnapshot> {
   const none: EsignSetupSnapshot = {
     eligible: false,
     identityStatus: null,
@@ -104,7 +110,7 @@ export async function esignSetupSnapshot(userId: string): Promise<EsignSetupSnap
   const base: EsignSetupSnapshot = { eligible: true, identityStatus, menuRow, homeCard: null };
 
   // Everything below is the persuasion layer.
-  if (!esignNudgesEnabled() || user.prefersPaper) return base;
+  if (opts.homeCard === false || !esignNudgesEnabled() || user.prefersPaper) return base;
 
   // Closure (one-shot, attested): "you're set up — the parked claim can move".
   if (identityStatus === "attested") {
@@ -165,6 +171,8 @@ export async function esignSetupSnapshot(userId: string): Promise<EsignSetupSnap
       ? memberCardCollapsed(nudges, now)
       : pendingStale(user.signerIdentity?.createdAt, now);
 
+  if (state === "none" && !(await vouchCapacityFor(userId))) return base;
+
   // Paper-repeat re-ask (state none only): a prior claim sat generated with no
   // ceremony for two weeks, and they're back. Once per account, silent-ignorers
   // only (no decline; decay may have collapsed the card — the re-ask un-collapses
@@ -182,8 +190,6 @@ export async function esignSetupSnapshot(userId: string): Promise<EsignSetupSnap
     });
     paperRepeat = !!aged;
   }
-
-  if (state === "none" && !(await vouchCapacityFor(userId))) return base;
 
   return {
     ...base,

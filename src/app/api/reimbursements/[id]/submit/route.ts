@@ -48,21 +48,28 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const registry = await requireEsignAccess(userId);
     const preflight = new URL(req.url).searchParams.get("preflight") === "1";
 
-    const claim = await prisma.reimbursement.findFirst({
-      where: { id, userId },
-      include: {
-        lineItems: true,
-        receipts: { include: { receipt: true } },
-        user: { select: { fullName: true, mailingAddress: true, email: true } },
-      },
-    });
+    // Only the preflight renders the packet and digests the rows; the full call
+    // works from the claim row and the pinned payload alone.
+    const packetClaim = preflight
+      ? await prisma.reimbursement.findFirst({
+          where: { id, userId },
+          include: {
+            lineItems: true,
+            receipts: { include: { receipt: true } },
+            user: { select: { fullName: true, mailingAddress: true, email: true } },
+          },
+        })
+      : null;
+    const claim = preflight
+      ? packetClaim
+      : await prisma.reimbursement.findFirst({ where: { id, userId } });
     if (!claim) throw new ApiError(404, "Claim not found");
     if (!["generated", "submitted", "rejected"].includes(claim.status)) {
       throw new ApiError(409, `Cannot submit a ${claim.status} claim`);
     }
     const identity = await requireAttestedIdentity(userId);
 
-    if (preflight) {
+    if (packetClaim) {
       const body = (await req.json().catch(() => ({}))) as {
         approverUserId?: string;
         typedName?: string;
@@ -77,7 +84,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
       const approver = await prisma.signerIdentity.findUnique({
         where: { userId: body.approverUserId },
-        include: { user: { select: { role: true, approvalsPaused: true } } },
+        select: { status: true, user: { select: { role: true, approvalsPaused: true } } },
       });
       if (
         !approver ||
@@ -108,21 +115,24 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       // into the payload below. A signer with no drawn signature (edge case)
       // submits an unsigned form.
       let placement: SignaturePlacement | undefined;
+      let bytes: Uint8Array | undefined;
       if (claim.publicToken && identity.signatureImage.startsWith("data:image/png;base64,")) {
         if (!body.placement) throw new ApiError(400, "Place your signature on the form first", "esign.placeSignature");
         placement = roundPlacement(body.placement);
         const png = new Uint8Array(Buffer.from(identity.signatureImage.split(",")[1], "base64"));
-        const signedBytes = await buildClaimPdfBytes(claim, claim.publicToken, {
+        bytes = await buildClaimPdfBytes(packetClaim, claim.publicToken, {
           requestorSignature: { png, placement },
         });
-        await saveGeneratedPdf(userId, id, signedBytes);
+        await saveGeneratedPdf(userId, id, bytes);
       }
 
-      const bytes = await readStoredFile(generatedPdfPath(userId, id)).catch(() => {
-        throw new ApiError(409, "Generate the packet PDF before submitting", "esign.generateFirst");
-      });
-      const packetSha256 = await sha256Hex(new Uint8Array(bytes));
-      const { rowsDigest, totalCents } = await rowsDigestAndTotal(claim.lineItems);
+      bytes ??= new Uint8Array(
+        await readStoredFile(generatedPdfPath(userId, id)).catch(() => {
+          throw new ApiError(409, "Generate the packet PDF before submitting", "esign.generateFirst");
+        })
+      );
+      const packetSha256 = await sha256Hex(bytes);
+      const { rowsDigest, totalCents } = await rowsDigestAndTotal(packetClaim.lineItems);
 
       const seq = claim.submitSeq + 1;
       let closesRef: string[] | null = null;

@@ -35,9 +35,12 @@ export interface PdfPreview {
 
 /**
  * Render a PDF into per-page WebP images. Throws if the bytes are not a
- * readable PDF.
+ * readable PDF. `onPage` (1-based) runs as each page finishes, in page order.
  */
-export async function renderPdfPreviewPages(pdf: Buffer | Uint8Array): Promise<PdfPreview> {
+export async function renderPdfPreviewPages(
+  pdf: Buffer | Uint8Array,
+  onPage?: (webp: Buffer, page: number) => void | Promise<void>
+): Promise<PdfPreview> {
   // Dynamic import keeps pdfjs (and its native canvas backend) out of any
   // client/edge bundle; this module is only ever reached from a nodejs route.
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -56,6 +59,9 @@ export async function renderPdfPreviewPages(pdf: Buffer | Uint8Array): Promise<P
     const omitted = doc.numPages - pageCount;
 
     const pages: Buffer[] = [];
+    // Encoding runs on sharp's thread pool, so the next page rasterizes while
+    // this one encodes. One page of overlap bounds the raw bitmaps held.
+    let encoding: Promise<void> = Promise.resolve();
     for (let i = 1; i <= pageCount; i++) {
       const page = await doc.getPage(i);
       const unscaled = page.getViewport({ scale: 1 });
@@ -75,8 +81,24 @@ export async function renderPdfPreviewPages(pdf: Buffer | Uint8Array): Promise<P
       }).promise;
       const raw = target.context.getImageData(0, 0, width, height);
       canvasFactory.destroy?.(target);
-      pages.push(await encodePage(Buffer.from(raw.data.buffer, 0, raw.data.byteLength), width, height));
+      page.cleanup();
+      await encoding;
+      encoding = encodePage(
+        Buffer.from(raw.data.buffer, 0, raw.data.byteLength),
+        width,
+        height
+      ).then((webp) => {
+        pages.push(webp);
+        return onPage?.(webp, i);
+      });
+      // Awaited on the next turn; if that turn's render throws first, this
+      // must not surface as an unhandled rejection.
+      encoding.catch(() => {});
+      // No overlap after page 1: the thumbnail is waiting on it, and a caller
+      // that stops there (by throwing from onPage) must not pay for page 2.
+      if (i === 1) await encoding;
     }
+    await encoding;
     return { pages, omitted };
   } finally {
     // Release the document's worker/resources.

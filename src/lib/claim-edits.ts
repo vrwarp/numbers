@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api";
 import { computeLineItemChanges, type ChangeSet } from "@/lib/audit";
@@ -13,6 +14,51 @@ import { enqueueClaimEmbeddingDebounced } from "@/lib/embeddings/queue";
  * non-draft claims (409), and keeps the audit/embedding trail intact
  * (invariants 4/5/7/11). They throw `ApiError`; callers surface the code.
  */
+
+/**
+ * Recompute a claim's total from its rows (invariant 5) as one statement, so it
+ * can close the same $transaction batch as the mutation it follows. Raw because
+ * Prisma can't set a column from a subquery; updatedAt is written by hand since
+ * @updatedAt only fires on client writes. Read the result with `claimTotal`.
+ */
+export function recomputeClaimTotal(
+  reimbursementId: string
+): Prisma.PrismaPromise<{ totalCents: number | bigint }[]> {
+  return prisma.$queryRaw`
+    UPDATE "Reimbursement"
+    SET "totalCents" = (
+          SELECT COALESCE(SUM("amountCents"), 0) FROM "LineItem"
+          WHERE "reimbursementId" = ${reimbursementId} AND "isExcluded" = 0
+        ),
+        "updatedAt" = ${new Date()}
+    WHERE "id" = ${reimbursementId}
+    RETURNING "totalCents"`;
+}
+
+export function claimTotal(rows: { totalCents: number | bigint }[]): number {
+  return Number(rows[0].totalCents);
+}
+
+/**
+ * Writes that renumber `ordered` to 0..n-1. Rows are grouped by how far they
+ * move, so slotting one row in or out costs one statement, not one per row.
+ */
+export function renumberRows(ordered: { id: string; sortOrder: number }[]) {
+  const idsByShift = new Map<number, string[]>();
+  ordered.forEach((it, i) => {
+    const shift = i - it.sortOrder;
+    if (shift === 0) return;
+    const ids = idsByShift.get(shift);
+    if (ids) ids.push(it.id);
+    else idsByShift.set(shift, [it.id]);
+  });
+  return [...idsByShift].map(([shift, ids]) =>
+    prisma.lineItem.updateMany({
+      where: { id: { in: ids } },
+      data: { sortOrder: { increment: shift } },
+    })
+  );
+}
 
 export interface ClaimSettingsPatch {
   singleMinistry?: boolean;
@@ -35,7 +81,13 @@ export async function updateClaimSettings(
 ): Promise<void> {
   const claim = await prisma.reimbursement.findFirst({
     where: { id, userId },
-    include: { lineItems: true },
+    select: {
+      status: true,
+      singleMinistry: true,
+      claimMinistry: true,
+      claimEvent: true,
+      claimDescription: true,
+    },
   });
   if (!claim) throw new ApiError(404, "Claim not found", "claimNotFound");
   if (claim.status !== "draft") {
@@ -44,37 +96,38 @@ export async function updateClaimSettings(
 
   const singleMinistry = patch.singleMinistry ?? claim.singleMinistry;
   const enablingSingle = singleMinistry && !claim.singleMinistry;
+  // Mirror onto rows only when single mode is (still or newly) on and the
+  // mirrored values were actually touched by this patch.
+  const fanOut =
+    singleMinistry &&
+    (enablingSingle || patch.claimMinistry !== undefined || patch.claimEvent !== undefined);
+  const lineItems = fanOut
+    ? await prisma.lineItem.findMany({
+        where: { reimbursementId: id },
+        select: { id: true, ministry: true, event: true, isVerified: true, isExcluded: true },
+      })
+    : [];
 
   // Multi → single with no explicit value: adopt what most rows already say.
   const adopted =
     enablingSingle && patch.claimMinistry === undefined
-      ? mostCommonMinistryEvent(claim.lineItems)
+      ? mostCommonMinistryEvent(lineItems)
       : null;
   const claimMinistry = patch.claimMinistry ?? adopted?.ministry ?? claim.claimMinistry;
   const claimEvent = patch.claimEvent ?? adopted?.event ?? claim.claimEvent;
   const claimDescription = patch.claimDescription ?? claim.claimDescription;
 
-  // Mirror onto rows only when single mode is (still or newly) on and the
-  // mirrored values were actually touched by this patch.
-  const fanOut =
-    singleMinistry &&
-    (enablingSingle ||
-      patch.claimMinistry !== undefined ||
-      patch.claimEvent !== undefined ||
-      adopted !== null);
-  const rowWrites = fanOut
-    ? claim.lineItems
-        .filter((it) => !it.isExcluded && (it.ministry !== claimMinistry || it.event !== claimEvent))
-        .map((it) => ({
-          id: it.id,
-          changes: computeLineItemChanges(it, {
-            ministry: claimMinistry,
-            event: claimEvent,
-            // Content changed, so the human must re-approve the row.
-            isVerified: false,
-          }),
-        }))
-    : [];
+  const rowWrites = lineItems
+    .filter((it) => !it.isExcluded && (it.ministry !== claimMinistry || it.event !== claimEvent))
+    .map((it) => ({
+      id: it.id,
+      changes: computeLineItemChanges(it, {
+        ministry: claimMinistry,
+        event: claimEvent,
+        // Content changed, so the human must re-approve the row.
+        isVerified: false,
+      }),
+    }));
 
   const claimChanges: ChangeSet = {};
   for (const field of ["singleMinistry", "claimMinistry", "claimEvent", "claimDescription"] as const) {
@@ -86,28 +139,27 @@ export async function updateClaimSettings(
     prisma.reimbursement.update({
       where: { id },
       data: { singleMinistry, claimMinistry, claimEvent, claimDescription },
+      select: { id: true },
     }),
-    ...rowWrites.map((w) =>
-      prisma.lineItem.update({
-        where: { id: w.id },
-        data: { ministry: claimMinistry, event: claimEvent, isVerified: false },
-      })
-    ),
     // One audit event per changed row (same trail as a manual row edit),
     // plus one for the claim-level settings themselves.
-    ...rowWrites
-      .filter((w) => Object.keys(w.changes).length > 0)
-      .map((w) =>
-        prisma.auditEvent.create({
-          data: {
-            userId,
-            reimbursementId: id,
-            lineItemId: w.id,
-            action: "update",
-            detail: JSON.stringify({ changes: w.changes, source: "claim-ministry" }),
-          },
-        })
-      ),
+    ...(rowWrites.length > 0
+      ? [
+          prisma.lineItem.updateMany({
+            where: { id: { in: rowWrites.map((w) => w.id) } },
+            data: { ministry: claimMinistry, event: claimEvent, isVerified: false },
+          }),
+          prisma.auditEvent.createMany({
+            data: rowWrites.map((w) => ({
+              userId,
+              reimbursementId: id,
+              lineItemId: w.id,
+              action: "update",
+              detail: JSON.stringify({ changes: w.changes, source: "claim-ministry" }),
+            })),
+          }),
+        ]
+      : []),
     ...(Object.keys(claimChanges).length > 0
       ? [
           prisma.auditEvent.create({
@@ -184,26 +236,26 @@ export async function updateLineItem(
     Object.assign(changes, computeLineItemChanges(item, { isVerified: false }));
   }
 
-  const updated = await prisma.lineItem.update({ where: { id }, data: patch });
-
-  if (Object.keys(changes).length > 0) {
-    await prisma.auditEvent.create({
-      data: {
-        userId,
-        reimbursementId: item.reimbursement.id,
-        lineItemId: id,
-        action: "update",
-        detail: JSON.stringify({ changes }),
-      },
-    });
-  }
-
-  const items = await prisma.lineItem.findMany({ where: { reimbursementId: item.reimbursement.id } });
-  const totalCents = items.reduce((s, it) => (it.isExcluded ? s : s + it.amountCents), 0);
-  await prisma.reimbursement.update({ where: { id: item.reimbursement.id }, data: { totalCents } });
+  const [updated, totals] = await prisma.$transaction([
+    prisma.lineItem.update({ where: { id }, data: patch }),
+    recomputeClaimTotal(item.reimbursement.id),
+    ...(Object.keys(changes).length > 0
+      ? [
+          prisma.auditEvent.create({
+            data: {
+              userId,
+              reimbursementId: item.reimbursement.id,
+              lineItemId: id,
+              action: "update",
+              detail: JSON.stringify({ changes }),
+            },
+          }),
+        ]
+      : []),
+  ]);
 
   enqueueClaimEmbeddingDebounced(item.reimbursement.id, userId);
-  return { lineItem: updated, totalCents };
+  return { lineItem: updated, totalCents: claimTotal(totals) };
 }
 
 export interface SuggestInput {
@@ -228,7 +280,10 @@ export async function suggestForClaim(
   const description = input.description.trim();
   const refine = input.more ? { more: input.more.trim(), rejected: input.rejected ?? [] } : undefined;
 
-  const claim = await prisma.reimbursement.findFirst({ where: { id, userId } });
+  const claim = await prisma.reimbursement.findFirst({
+    where: { id, userId },
+    select: { status: true, claimDescription: true },
+  });
   if (!claim) throw new ApiError(404, "Claim not found", "claimNotFound");
   if (claim.status !== "draft") {
     throw new ApiError(409, "Claim already generated; review settings are frozen", "claimSettingsFrozen");
@@ -267,6 +322,7 @@ export async function suggestForClaim(
         errorMessage: error,
         durationMs: meta.durationMs,
       },
+      select: { id: true },
     });
 
   try {

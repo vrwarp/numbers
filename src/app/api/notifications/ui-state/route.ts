@@ -43,10 +43,14 @@ export async function PATCH(req: NextRequest) {
       state.dismissedNudges = [...state.dismissedNudges, parsed.data.dismissNudge].slice(-20);
     }
     if (parsed.data.onboardingStep !== undefined) state.onboardingStep = parsed.data.onboardingStep;
-    await prisma.user.update({
-      where: { id: userId },
-      data: { notifyUiStateJson: JSON.stringify(state) },
-    });
+    const next = JSON.stringify(state);
+    if (next !== user?.notifyUiStateJson) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { notifyUiStateJson: next },
+        select: { id: true },
+      });
+    }
     return NextResponse.json(state);
   });
 }

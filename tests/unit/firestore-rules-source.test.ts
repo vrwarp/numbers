@@ -25,6 +25,14 @@ describe("FIRESTORE_RULES_SOURCE", () => {
   });
 });
 
+describe("account_keys fork", () => {
+  it("refuses switching back to a retired master key", () => {
+    expect(FIRESTORE_RULES_SOURCE).toContain(
+      "!(request.resource.data.activeAmkId in resource.data.keyring)"
+    );
+  });
+});
+
 describe("normalizeRules / rulesMatch", () => {
   it("ignores trailing whitespace, CRLF, and surrounding blank lines", () => {
     const a = "service cloud.firestore {\n  match /x {}\n}\n";

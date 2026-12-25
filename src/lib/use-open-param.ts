@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 /**
  * THE app-wide deep-link contract (docs/SEARCH_DESIGN.md §7.3, CONVENTIONS
@@ -20,7 +20,6 @@ export function useOpenParam(opts: {
   beforeScroll?: (id: string) => void;
   onGone?: () => void;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const handled = useRef(false);
@@ -36,12 +35,17 @@ export function useOpenParam(opts: {
       const rest = new URLSearchParams(params.toString());
       rest.delete("open");
       const qs = rest.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      // Not router.replace: these pages are force-dynamic, so that would
+      // re-render the whole page on the server only to drop a param. Next syncs
+      // useSearchParams/usePathname with the native call.
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
     };
 
     if (!exists(id)) {
       onGone?.();
-      strip();
+      // Deferred like the hit path: Next patches history.replaceState in its
+      // own mount effect, which runs after this one on a hard load.
+      requestAnimationFrame(strip);
       return;
     }
     beforeScroll?.(id);
@@ -54,5 +58,5 @@ export function useOpenParam(opts: {
       }
       strip();
     });
-  }, [ready, params, pathname, router, exists, beforeScroll, onGone]);
+  }, [ready, params, pathname, exists, beforeScroll, onGone]);
 }

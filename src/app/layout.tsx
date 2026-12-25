@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { NextIntlClientProvider } from "next-intl";
+import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { getLocale, getMessages, getTimeZone, getTranslations } from "next-intl/server";
 import "./globals.css";
 import { currentUser } from "@/auth";
@@ -17,6 +17,8 @@ import DeviceRequestsBanner from "@/components/esign/DeviceRequestsBanner";
 import NotificationsRuntime from "@/components/notifications/NotificationsRuntime";
 import FeedbackRuntime from "@/components/feedback/FeedbackRuntime";
 import PwaInstallRuntime from "@/components/PwaInstallRuntime";
+import ScopedMessages from "@/i18n/ScopedMessages";
+import { BASE_MESSAGES, pickMessages } from "@/i18n/client-messages";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [t, tb] = await Promise.all([getTranslations("Meta"), getTranslations("Brand")]);
@@ -65,31 +67,33 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale}>
       <body className="min-h-screen">
-        <NextIntlClientProvider locale={locale} messages={messages} timeZone={timeZone}>
+        <NextIntlClientProvider
+          locale={locale}
+          messages={pickMessages(messages, BASE_MESSAGES) as AbstractIntlMessages}
+          timeZone={timeZone}
+        >
           {user && (
-            <NavBar
-              userName={user.fullName ?? user.email}
-              isAdmin={isAppAdmin(user)}
-              canManageMinistries={canManageMinistries(user)}
-              canViewMembers={canViewMembers(user)}
-              canManageTeams={canManageTeams(user)}
-              searchEnabled={searchEnabled}
-              canary={isCanary()}
-            />
-          )}
-          {user && <DeviceRequestsBanner />}
-          {user && (
-            <NotificationsRuntime
-              pushConfig={pushWebConfig()}
-              notifyEnabled={user.notifyEnabled}
-              onboardingStep={parseUiState(user.notifyUiStateJson).onboardingStep}
-            />
-          )}
-          {user && <FeedbackRuntime buildSha={configValue("BUILD_SHA") ?? ""} />}
-          {user && (
-            <PwaInstallRuntime
-              themeColor={isCanary() ? CANARY_THEME_COLOR : DEFAULT_THEME_COLOR}
-            />
+            <ScopedMessages scope="chrome">
+              <NavBar
+                userName={user.fullName ?? user.email}
+                isAdmin={isAppAdmin(user)}
+                canManageMinistries={canManageMinistries(user)}
+                canViewMembers={canViewMembers(user)}
+                canManageTeams={canManageTeams(user)}
+                searchEnabled={searchEnabled}
+                canary={isCanary()}
+              />
+              <DeviceRequestsBanner />
+              <NotificationsRuntime
+                pushConfig={pushWebConfig()}
+                notifyEnabled={user.notifyEnabled}
+                onboardingStep={parseUiState(user.notifyUiStateJson).onboardingStep}
+              />
+              <FeedbackRuntime buildSha={configValue("BUILD_SHA") ?? ""} />
+              <PwaInstallRuntime
+                themeColor={isCanary() ? CANARY_THEME_COLOR : DEFAULT_THEME_COLOR}
+              />
+            </ScopedMessages>
           )}
           <main className="mx-auto max-w-6xl py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">{children}</main>
         </NextIntlClientProvider>

@@ -68,6 +68,8 @@ async function withStore<T>(
       req.onerror = () => resolve(null);
       tx.oncomplete = () => db.close();
       tx.onerror = () => db.close();
+      // Quota failures can surface at commit: only `abort` fires then.
+      tx.onabort = () => db.close();
     } catch {
       db.close();
       resolve(null);

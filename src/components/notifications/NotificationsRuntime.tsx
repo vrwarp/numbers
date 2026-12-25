@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { whenIdle } from "@/lib/embedded-browser";
 import { isStreamActive } from "@/lib/ndjson";
 import { isAllowedClickRoute } from "@/lib/notifications/catalog";
 import {
@@ -100,13 +102,15 @@ export default function NotificationsRuntime({
   }, [notifyEnabled, onboardingStep, pushConfig]);
 
   useEffect(() => {
-    void runPing();
+    // Idle, not mount: the ping pulls in the FCM SDK and registers the worker.
+    const cancelIdle = whenIdle(() => void runPing());
     const onVisible = () => {
       if (document.visibilityState === "visible") void runPing();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
+      cancelIdle();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
@@ -142,9 +146,9 @@ export default function NotificationsRuntime({
               </button>
             )}
             {(surface === "resume" || surface === "zero") && (
-              <a className="btn-primary" href="/profile">
+              <Link className="btn-primary" href="/profile" prefetch={false}>
                 {t("runtime.openSettings")}
-              </a>
+              </Link>
             )}
             <button
               type="button"

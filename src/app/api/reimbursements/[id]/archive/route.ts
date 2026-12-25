@@ -29,12 +29,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
 }
 
 async function setArchived(userId: string, id: string, archive: boolean) {
-  const claim = await prisma.reimbursement.findFirst({
-    where: { id, userId },
-    select: { id: true },
-  });
-  if (!claim) throw new ApiError(404, "Claim not found", "claimNotFound");
-
   await prisma.$transaction(async (tx) => {
     // The status guard lives in the write itself so a concurrent revert or
     // submit can't leave a draft/submitted claim archived.
@@ -55,8 +49,11 @@ async function setArchived(userId: string, id: string, archive: boolean) {
       });
       return;
     }
-    // Nothing changed: a repeat request is a no-op, a wrong status is a 409.
-    if (archive && !(await tx.reimbursement.count({ where: { id, userId, status: "generated" } }))) {
+    // Nothing changed: not theirs is a 404, a wrong status is a 409, and a
+    // repeat request is a no-op.
+    const claim = await tx.reimbursement.findFirst({ where: { id, userId }, select: { status: true } });
+    if (!claim) throw new ApiError(404, "Claim not found", "claimNotFound");
+    if (archive && claim.status !== "generated") {
       throw new ApiError(409, "Only printed claims can be archived", "onlyGeneratedArchivable");
     }
   });

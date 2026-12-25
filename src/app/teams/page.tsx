@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUser, signInPath } from "@/auth";
 import { canManageTeams } from "@/lib/teams-guard";
 import Teams from "@/components/Teams";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,9 @@ export default async function TeamsPage() {
   const user = await currentUser();
   if (!user) redirect(signInPath("/teams"));
   if (!canManageTeams(user)) redirect("/");
-  return <Teams />;
+  return (
+    <ScopedMessages scope="/teams">
+      <Teams />
+    </ScopedMessages>
+  );
 }

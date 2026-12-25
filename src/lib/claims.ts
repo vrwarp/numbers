@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { Receipt } from "@prisma/client";
+import { Prisma, type Receipt } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ApiError, apiErrorPayload } from "@/lib/api";
 import {
@@ -15,6 +15,7 @@ import {
   outcomeClaimRow,
   type ClaimExtraction,
 } from "@/lib/claims-rows";
+import { claimTotal, recomputeClaimTotal } from "@/lib/claim-edits";
 import { completeAnnotationJobs } from "@/lib/extraction/queue";
 import { enqueueReceiptEmbedding, enqueueClaimEmbeddingDebounced } from "@/lib/embeddings/queue";
 import type { ClaimStreamMessage } from "@/lib/claim-stream";
@@ -209,15 +210,14 @@ export async function recordClaimExtractions(
         data: outcomes.map((o) => extractionLogRow(userId, o, reimbursementId)),
       });
     }
-    await prisma.extractionLog.updateMany({
-      where: {
-        userId,
-        kind: "receipt",
-        reimbursementId: null,
-        receiptId: { in: receipts.map((r) => r.id) },
-      },
-      data: { reimbursementId },
-    });
+    // Raw for the unary "+": left to itself SQLite picks the userId index and
+    // walks every AI log the user ever produced instead of the receiptId one.
+    await prisma.$executeRaw`
+      UPDATE "ExtractionLog" SET "reimbursementId" = ${reimbursementId}
+      WHERE "receiptId" IN (${Prisma.join(receipts.map((r) => r.id))})
+        AND "kind" = 'receipt'
+        AND +"userId" = ${userId}
+        AND +"reimbursementId" IS NULL`;
     completeAnnotationJobs(
       outcomes.filter((o) => o.result !== null).map((o) => o.receipt.id)
     );
@@ -295,7 +295,7 @@ export async function createDraftClaim(
       .filter((e) => e.receiptUpdate)
       .map(({ receiptUpdate }) => {
         const { id, ...data } = receiptUpdate!;
-        return prisma.receipt.update({ where: { id }, data });
+        return prisma.receipt.update({ where: { id }, data, select: { id: true } });
       }),
   ]);
 
@@ -321,13 +321,16 @@ export async function resolveReceiptsToAdd(
   const ids = [...new Set(receiptIds)];
   const reimbursement = await prisma.reimbursement.findFirst({
     where: { id: claimId, userId },
-    include: { receipts: { select: { receiptId: true } } },
+    select: {
+      status: true,
+      receipts: { where: { receiptId: { in: ids } }, select: { receiptId: true } },
+    },
   });
   if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
   if (reimbursement.status !== "draft") {
     throw new ApiError(409, "Claim already generated; receipts are frozen", "claimReceiptsFrozen");
   }
-  if (ids.some((rid) => reimbursement.receipts.some((rr) => rr.receiptId === rid))) {
+  if (reimbursement.receipts.length > 0) {
     throw new ApiError(409, "One or more receipts are already on this claim", "receiptsAlreadyOnClaim");
   }
   const receipts = await prisma.receipt.findMany({ where: { id: { in: ids }, userId } });
@@ -356,14 +359,20 @@ export async function addReceiptsToClaim(
 
   const current = await prisma.reimbursement.findFirst({
     where: { id: reimbursementId, userId },
-    include: { lineItems: { select: { sortOrder: true } } },
+    select: {
+      status: true,
+      singleMinistry: true,
+      claimMinistry: true,
+      claimEvent: true,
+      lineItems: { orderBy: { sortOrder: "desc" }, take: 1, select: { sortOrder: true } },
+    },
   });
   if (!current) throw new ApiError(404, "Claim not found", "claimNotFound");
   if (current.status !== "draft") {
     throw new ApiError(409, "Claim already generated; receipts are frozen", "claimReceiptsFrozen");
   }
 
-  const sortOrderStart = current.lineItems.reduce((m, it) => Math.max(m, it.sortOrder), -1) + 1;
+  const sortOrderStart = (current.lineItems[0]?.sortOrder ?? -1) + 1;
   const items = extractions.map((e) => ({
     ...e.item,
     sortOrder: sortOrderStart + e.item.sortOrder,
@@ -372,19 +381,17 @@ export async function addReceiptsToClaim(
       : {}),
   }));
 
-  await prisma.$transaction([
-    prisma.reimbursement.update({
-      where: { id: reimbursementId },
-      data: {
-        receipts: { create: receipts.map((r) => ({ receiptId: r.id })) },
-        lineItems: { create: items },
-      },
+  const [, , totals] = await prisma.$transaction([
+    prisma.reimbursementReceipt.createMany({
+      data: receipts.map((r) => ({ reimbursementId, receiptId: r.id })),
     }),
+    prisma.lineItem.createMany({ data: items.map((it) => ({ ...it, reimbursementId })) }),
+    recomputeClaimTotal(reimbursementId),
     ...extractions
       .filter((e) => e.receiptUpdate)
       .map(({ receiptUpdate }) => {
         const { id, ...data } = receiptUpdate!;
-        return prisma.receipt.update({ where: { id }, data });
+        return prisma.receipt.update({ where: { id }, data, select: { id: true } });
       }),
     prisma.auditEvent.create({
       data: {
@@ -403,10 +410,6 @@ export async function addReceiptsToClaim(
     }),
   ]);
 
-  const all = await prisma.lineItem.findMany({ where: { reimbursementId } });
-  const totalCents = all.reduce((s, it) => (it.isExcluded ? s : s + it.amountCents), 0);
-  await prisma.reimbursement.update({ where: { id: reimbursementId }, data: { totalCents } });
-
   if (mode !== "manual") await recordClaimExtractions(userId, reimbursementId, receipts, outcomes);
 
   enqueueClaimEmbeddingDebounced(reimbursementId, userId);
@@ -414,7 +417,7 @@ export async function addReceiptsToClaim(
     if (e.receiptUpdate) enqueueReceiptEmbedding(e.receiptUpdate.id, userId);
   }
 
-  return totalCents;
+  return claimTotal(totals);
 }
 
 /** Pre-stream (auth/validation) failures still return plain JSON — the client

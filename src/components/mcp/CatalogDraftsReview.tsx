@@ -90,7 +90,10 @@ export default function CatalogDraftsReview() {
     try {
       const res = await fetch(`/api/catalog-drafts/${id}/${action}`, { method: "POST" });
       if (!res.ok) throw new Error(apiError(await res.json().catch(() => null), t("actionFailed")));
-      await refresh();
+      // A discard only removes its own row; an apply can shift other drafts'
+      // drift, so that one re-reads the list.
+      if (action === "discard") setDrafts((ds) => ds?.filter((d) => d.id !== id) ?? ds);
+      else await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

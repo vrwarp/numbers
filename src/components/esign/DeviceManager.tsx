@@ -63,20 +63,33 @@ export function NewDeviceCard({
   const [error, setError] = useState<string | null>(null);
   const [startOverOpen, setStartOverOpen] = useState(false);
   const unsubRef = useRef<(() => void) | null>(null);
+  // Attaching the watch is async: one that lands after Cancel or unmount must
+  // be torn down on arrival, or it listens to the ledger forever.
+  const attempt = useRef(0);
 
-  useEffect(() => () => unsubRef.current?.(), []);
+  useEffect(
+    () => () => {
+      attempt.current++;
+      unsubRef.current?.();
+    },
+    []
+  );
 
   async function beginRequest() {
     setBusy(true);
     setError(null);
+    const mine = ++attempt.current;
     try {
       const c = await requestAuthorization(env);
       setCode(c);
       setMode("waiting");
-      unsubRef.current = await watchAuthorization(env, () => {
+      const unsub = await watchAuthorization(env, () => {
+        if (attempt.current !== mine) return;
         unsubRef.current?.();
         void onReady();
       });
+      if (attempt.current === mine) unsubRef.current = unsub;
+      else unsub();
     } catch (err) {
       setError(thrown(err, t("couldNotStart")));
     } finally {
@@ -130,6 +143,7 @@ export function NewDeviceCard({
         <button
           className="text-xs font-medium text-indigo-700 underline underline-offset-2"
           onClick={() => {
+            attempt.current++;
             unsubRef.current?.();
             unsubRef.current = null;
             setCode(null);

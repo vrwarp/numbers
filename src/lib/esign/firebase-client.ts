@@ -34,7 +34,7 @@
  */
 
 import type { FirebaseApp } from "firebase/app";
-import type { FirestoreSettings } from "firebase/firestore";
+import type { Firestore, FirestoreSettings } from "firebase/firestore";
 import type { Auth } from "firebase/auth";
 import type { FirebaseWebConfig } from "@/components/SignInCard";
 import { isStandaloneDisplay } from "@/lib/embedded-browser";
@@ -90,41 +90,67 @@ export const EMULATOR_FIRESTORE_SETTINGS = {
   useFetchStreams: false,
 } as FirestoreSettings;
 
+/** Whether app() created the default app (vs adopting one another screen made). */
+let createdApp = false;
+
 /**
  * Single-flight app init: several e-sign surfaces (identity card, device
  * banner, ceremony dialogs) bootstrap custody concurrently, and EVERY caller
  * must wait for the emulator connections — a second caller racing past
  * initializeApp would talk to production Google endpoints instead of the
- * emulator suite.
+ * emulator suite. Firestore is initialized separately (getDb() below) so
+ * a surface that only checks the session never downloads that SDK.
  */
 function app(): Promise<FirebaseApp> {
   if (!config) throw new Error("Firebase not configured — call configureFirebase first");
   appPromise ??= (async () => {
     const cfg = config!;
-    const { initializeApp, getApps } = await import("firebase/app");
+    const [{ initializeApp, getApps }, fb] = await Promise.all([
+      import("firebase/app"),
+      cfg.emulator ? import("firebase/auth") : null,
+    ]);
     const existing = getApps()[0];
     if (existing) return existing;
     const created = initializeApp(cfg);
-    const fs = await import("firebase/firestore");
-    if (cfg.emulator) {
-      fs.initializeFirestore(created, EMULATOR_FIRESTORE_SETTINGS);
-      const [fsHost, fsPort] = cfg.emulator.firestore.split(":");
-      fs.connectFirestoreEmulator(fs.getFirestore(created), fsHost, Number(fsPort));
-      const fb = await import("firebase/auth");
+    createdApp = true;
+    if (cfg.emulator && fb) {
       fb.connectAuthEmulator(fb.getAuth(created), `http://${cfg.emulator.auth}`, {
         disableWarnings: true,
       });
-    } else {
-      fs.initializeFirestore(created, FIRESTORE_SETTINGS);
     }
     return created;
   })();
   return appPromise;
 }
 
-export async function getDb() {
-  const { getFirestore } = await import("firebase/firestore");
-  return getFirestore(await app());
+let firestorePromise: Promise<Firestore> | null = null;
+
+/** Single-flight Firestore init, for the same reason as app(): the transport
+ *  settings and emulator connection must land before any caller's first use. */
+export async function getDb(): Promise<Firestore> {
+  firestorePromise ??= (async () => {
+    const [theApp, fs] = await Promise.all([app(), import("firebase/firestore")]);
+    if (createdApp) {
+      const emulator = config?.emulator;
+      fs.initializeFirestore(theApp, emulator ? EMULATOR_FIRESTORE_SETTINGS : FIRESTORE_SETTINGS);
+      if (emulator) {
+        const [fsHost, fsPort] = emulator.firestore.split(":");
+        fs.connectFirestoreEmulator(fs.getFirestore(theApp), fsHost, Number(fsPort));
+      }
+    }
+    return fs.getFirestore(theApp);
+  })().catch((err) => {
+    firestorePromise = null; // a failed SDK download must stay retryable
+    throw err;
+  });
+  return firestorePromise;
+}
+
+/** App + auth, with the auth SDK downloading alongside the app module rather
+ *  than after it. */
+async function appAuth(): Promise<{ auth: Auth; fb: FirebaseAuthModule }> {
+  const [theApp, fb] = await Promise.all([app(), import("firebase/auth")]);
+  return { auth: fb.getAuth(theApp), fb };
 }
 
 function matchesExpected(user: { email?: string | null } | null): boolean {
@@ -212,9 +238,10 @@ let authInFlight: Promise<void> | null = null;
  */
 export async function preloadFirebase(): Promise<void> {
   if (!config || config.emulator) return;
-  const theApp = await app();
-  const fb = await import("firebase/auth");
-  const auth = fb.getAuth(theApp);
+  // The surfaces that preload go on to read or write a ledger: start the
+  // Firestore download now, without holding up the session check.
+  void getDb().catch(() => {});
+  const { auth, fb } = await appAuth();
   // Complete a signInWithRedirect round-trip started by the popup-blocked
   // fallback (installed PWA / partitioned WebKit) on a previous page load.
   // Enforce the same same-email guard the popup path does, so a mismatched
@@ -235,9 +262,7 @@ export async function preloadFirebase(): Promise<void> {
  * upstream; here we report the literal session state.
  */
 export async function hasMatchingFirebaseSession(): Promise<boolean> {
-  const theApp = await app();
-  const fb = await import("firebase/auth");
-  const auth = fb.getAuth(theApp);
+  const { auth, fb } = await appAuth();
   await auth.authStateReady();
   warm ??= { auth, fb };
   return matchesExpected(auth.currentUser);
@@ -255,9 +280,7 @@ export async function ensureFirebaseAuth(): Promise<void> {
     });
     return authInFlight;
   }
-  const theApp = await app();
-  const fb = await import("firebase/auth");
-  const auth = fb.getAuth(theApp);
+  const { auth, fb } = await appAuth();
   // currentUser stays null until the SDK finishes restoring any persisted
   // session; deciding before authStateReady() would re-open the Google popup
   // at an already-signed-in member on every full page load.
@@ -277,9 +300,8 @@ export async function ensureFirebaseAuth(): Promise<void> {
  *  restored from persistence OR acquired later by another surface's sign-in.
  *  Never opens the popup itself. Returns the listener's unsubscribe. */
 export async function onMatchingFirebaseAuth(cb: () => void): Promise<() => void> {
-  const theApp = await app();
-  const fb = await import("firebase/auth");
-  return fb.onAuthStateChanged(fb.getAuth(theApp), (user) => {
+  const { auth, fb } = await appAuth();
+  return fb.onAuthStateChanged(auth, (user) => {
     if (matchesExpected(user)) cb();
   });
 }

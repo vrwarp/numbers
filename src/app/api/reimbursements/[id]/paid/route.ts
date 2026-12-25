@@ -29,13 +29,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   return handleApi(async () => {
     const userId = await requireUserId();
     const { id } = await ctx.params;
-    const registry = await requireEsignAccess(userId);
-    const preflight = new URL(req.url).searchParams.get("preflight") === "1";
-
     const me = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, financePaused: true },
+      select: { role: true, esignAllowed: true, financePaused: true },
     });
+    const registry = await requireEsignAccess(userId, me);
+    const preflight = new URL(req.url).searchParams.get("preflight") === "1";
+
     // Duty pause (A10): mark-paid is never claim-assigned (any treasurer may
     // pay), so pausing simply removes the ability — nothing to grandfather.
     if ((me?.role !== "treasurer" && me?.role !== "admin") || me.financePaused) {

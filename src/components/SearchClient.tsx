@@ -1,13 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useDateLabel } from "@/lib/use-date-label";
 import { formatCents } from "@/lib/money";
 import { useApiErrorMessage } from "@/lib/use-api-error";
-import ReceiptViewer from "@/components/ReceiptViewer";
+
+// The viewer drags in the image editor; only a tap on a foreign or multi-claim
+// receipt ever opens it. Warmed once such a card is on screen, so the tap
+// itself doesn't wait on the chunk.
+const loadReceiptViewer = () => import("@/components/ReceiptViewer");
+const ReceiptViewer = dynamic(loadReceiptViewer, { ssr: false });
 
 /**
  * The /search screen (docs/SEARCH_DESIGN.md §7): explicit-submit search with
@@ -111,8 +117,6 @@ export default function SearchClient({
   canTeam: boolean;
 }) {
   const t = useTranslations("Search");
-  const tStatus = useTranslations("Common.status");
-  const formatDate = useDateLabel();
   const params = useSearchParams();
   const errorMessage = useApiErrorMessage();
 
@@ -140,6 +144,7 @@ export default function SearchClient({
   const [viewingReceipt, setViewingReceipt] = useState<ReceiptItem | null>(null);
   const submitSeq = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const inFlight = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // The URL is the single source of restore state (§7.4): ?q / ?scope / ?type
@@ -174,10 +179,25 @@ export default function SearchClient({
     setScope(initScope);
     setTypeFilter(initType);
     inputRef.current?.focus();
-    // Recents live server-side now (cross-device); seed from the user's history.
-    // Merge rather than replace: a query auto-run from ?q= on this same mount
-    // records itself optimistically, and must not be clobbered if the history
-    // GET resolves after it.
+    if (urlQ.trim() || browsesEmpty(initScope)) {
+      void runSearch(urlQ, { scope: initScope, type: initType });
+    }
+    return () => {
+      abortRef.current?.abort();
+      inFlight.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Recents live server-side (cross-device) and only ever show under an empty,
+  // focused input — so a ?q= landing doesn't fetch them until that happens.
+  // Merge rather than replace: a query run on this same mount records itself
+  // optimistically, and must not be clobbered if the GET resolves after it.
+  const historyRequested = useRef(false);
+  const wantsHistory = recentsOpen && !query.trim();
+  useEffect(() => {
+    if (!wantsHistory || historyRequested.current) return;
+    historyRequested.current = true;
     fetch("/api/search/history")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -185,11 +205,7 @@ export default function SearchClient({
         setRecents((prev) => [...prev, ...d.recents.filter((q: string) => !prev.includes(q))].slice(0, 5));
       })
       .catch(() => {});
-    if (urlQ.trim() || browsesEmpty(initScope)) {
-      void runSearch(urlQ, { scope: initScope, type: initType });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [wantsHistory]);
 
   // The server records the query (POST /api/search) and owns the durable
   // history; this only mirrors it optimistically into the open dropdown.
@@ -213,6 +229,11 @@ export default function SearchClient({
       const useScope = opts.scope ?? scope;
       const useType = opts.type !== undefined ? opts.type : typeFilter;
       if (!q.trim() && !browsesEmpty(useScope)) return;
+      // Enter isn't gated by the disabled button: re-pressing it mid-search
+      // must not abort and re-send the same query (each is an embedding call).
+      const key = JSON.stringify([q, useScope, useType, opts.cursor ?? null]);
+      if (inFlight.current === key) return;
+      inFlight.current = key;
       if (!opts.append && !opts.cursor) syncUrl(q, useScope, useType);
       const seq = ++submitSeq.current;
       abortRef.current?.abort();
@@ -264,6 +285,7 @@ export default function SearchClient({
       } finally {
         clearTimeout(slowTimer);
         if (seq === submitSeq.current) {
+          inFlight.current = null;
           setSearching(false);
           setSlow(false);
         }
@@ -273,6 +295,26 @@ export default function SearchClient({
   );
 
   const onSubmit = useCallback(() => void runSearch(query), [runSearch, query]);
+
+  // Page the search these results came from — never the staged (possibly
+  // edited) controls, which would splice two different searches into one list.
+  const showMore = useCallback(() => {
+    if (!applied) return;
+    void runSearch(applied.q, {
+      scope: applied.scope,
+      type: applied.type,
+      cursor: result?.nextCursor,
+      append: true,
+    });
+  }, [applied, result, runSearch]);
+
+  useEffect(() => {
+    if (!result) return;
+    const items = [...result.exact, ...(result.best ? [result.best] : []), ...result.groups.flatMap((g) => g.items)];
+    if (items.some((i) => i.kind === "receipt" && opensInViewer(i, userId))) {
+      void loadReceiptViewer().catch(() => {});
+    }
+  }, [result, userId]);
 
   const recentsVisible = recentsOpen && !query.trim() && recents.length > 0;
 
@@ -308,7 +350,7 @@ export default function SearchClient({
         setActiveRecent(-1);
         return;
       }
-      if (e.key !== "Enter") return;
+      if (e.key !== "Enter" || e.repeat) return;
       if (recentsVisible && activeRecent >= 0) {
         e.preventDefault();
         pickRecent(recents[activeRecent]);
@@ -390,14 +432,6 @@ export default function SearchClient({
   const totalShown = result
     ? result.exact.length + (result.best ? 1 : 0) + result.groups.reduce((s, g) => s + g.items.length, 0)
     : 0;
-  // Year headers suppressed only when ALL results share one year (§7.2).
-  const suppressYears = !!result && result.groups.length <= 1;
-  const dateHint =
-    !!result &&
-    hasResults &&
-    RELATIVE_DATE_TOKENS.test(applied?.q ?? "") &&
-    result.groups.length > 1;
-
   const pendingNote = useMemo(() => {
     if (!result) return null;
     const { myPendingReceipts, myPendingClaims, rebuildPending } = result.indexed;
@@ -671,83 +705,18 @@ export default function SearchClient({
         )}
 
         {result && hasResults && (
-          <div className="space-y-4">
-            {pendingNote && (
-              <p data-testid="search-pending-note" className="text-xs text-stone-500">
-                {pendingNote}
-              </p>
-            )}
-            {dateHint && (
-              <p data-testid="search-date-hint" className="text-xs text-stone-500">
-                {t("dateHint")}
-              </p>
-            )}
-
-            {result.exact.length > 0 && (
-              <section data-testid="search-exact-section">
-                <SectionHeader label={t("exactMatches")} />
-                <ul className="space-y-2">
-                  {(showAllExact ? result.exact : result.exact.slice(0, 3)).map((item) => (
-                    <ResultCard key={`${item.kind}:${item.id}`} item={item} viewer={{ userId, isRoleHolder: canAll }} scope={applied?.scope ?? scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={setViewingReceipt} />
-                  ))}
-                </ul>
-                {result.exact.length > 3 && !showAllExact && (
-                  <button
-                    data-testid="search-exact-show-all"
-                    className="mt-2 text-sm font-medium text-indigo-600 hover:underline"
-                    onClick={() => setShowAllExact(true)}
-                  >
-                    {t("showAllExact", { count: result.exact.length })}
-                  </button>
-                )}
-              </section>
-            )}
-
-            {result.best && (
-              <section data-testid="search-best-match">
-                <SectionHeader label={t("bestMatch")} />
-                <ul>
-                  <ResultCard item={result.best} viewer={{ userId, isRoleHolder: canAll }} scope={applied?.scope ?? scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={setViewingReceipt} />
-                </ul>
-              </section>
-            )}
-
-            {result.groups.map((group) => (
-              <section key={group.year} data-testid={`search-group-${group.year}`}>
-                {!suppressYears && (
-                  <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-1 bg-stone-100/95 px-1 py-1 backdrop-blur">
-                    <SectionHeader label={String(group.year)} />
-                  </div>
-                )}
-                <ul className="space-y-2">
-                  {group.items.map((item) => (
-                    <ResultCard key={`${item.kind}:${item.id}`} item={item} viewer={{ userId, isRoleHolder: canAll }} scope={applied?.scope ?? scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={setViewingReceipt} />
-                  ))}
-                </ul>
-              </section>
-            ))}
-
-            {result.nextCursor && (
-              <button
-                data-testid="search-show-more"
-                className="btn-secondary w-full"
-                // Page the search these results came from — never the staged
-                // (possibly edited) controls, which would splice two different
-                // searches into one list.
-                onClick={() =>
-                  applied &&
-                  void runSearch(applied.q, {
-                    scope: applied.scope,
-                    type: applied.type,
-                    cursor: result.nextCursor,
-                    append: true,
-                  })
-                }
-              >
-                {t("showMore")}
-              </button>
-            )}
-          </div>
+          <SearchResults
+            result={result}
+            query={applied?.q ?? ""}
+            scope={applied?.scope ?? scope}
+            pendingNote={pendingNote}
+            userId={userId}
+            isRoleHolder={canAll}
+            showAllExact={showAllExact}
+            onShowAllExact={setShowAllExact}
+            onViewReceipt={setViewingReceipt}
+            onShowMore={showMore}
+          />
         )}
       </div>
       {viewingReceipt && (
@@ -766,6 +735,110 @@ export default function SearchClient({
     </div>
   );
 }
+
+/** The rendered result list. Memoized apart from SearchClient so typing the
+ *  next query re-renders the input, not every card. */
+const SearchResults = memo(function SearchResults({
+  result,
+  query,
+  scope,
+  pendingNote,
+  userId,
+  isRoleHolder,
+  showAllExact,
+  onShowAllExact,
+  onViewReceipt,
+  onShowMore,
+}: {
+  result: SearchResponse;
+  /** The query and scope the results were fetched with — never the staged ones. */
+  query: string;
+  scope: Scope;
+  pendingNote: string | null;
+  userId: string;
+  isRoleHolder: boolean;
+  showAllExact: boolean;
+  onShowAllExact: (show: boolean) => void;
+  onViewReceipt: (item: ReceiptItem) => void;
+  onShowMore: () => void;
+}) {
+  const t = useTranslations("Search");
+  const tStatus = useTranslations("Common.status");
+  const formatDate = useDateLabel();
+  const viewer = useMemo(() => ({ userId, isRoleHolder }), [userId, isRoleHolder]);
+  // Year headers suppressed only when ALL results share one year (§7.2).
+  const suppressYears = result.groups.length <= 1;
+  const dateHint = RELATIVE_DATE_TOKENS.test(query) && result.groups.length > 1;
+
+  return (
+    <div className="space-y-4">
+      {pendingNote && (
+        <p data-testid="search-pending-note" className="text-xs text-stone-500">
+          {pendingNote}
+        </p>
+      )}
+      {dateHint && (
+        <p data-testid="search-date-hint" className="text-xs text-stone-500">
+          {t("dateHint")}
+        </p>
+      )}
+
+      {result.exact.length > 0 && (
+        <section data-testid="search-exact-section">
+          <SectionHeader label={t("exactMatches")} />
+          <ul className="space-y-2">
+            {(showAllExact ? result.exact : result.exact.slice(0, 3)).map((item) => (
+              <ResultCard key={`${item.kind}:${item.id}`} item={item} viewer={viewer} scope={scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={onViewReceipt} />
+            ))}
+          </ul>
+          {result.exact.length > 3 && !showAllExact && (
+            <button
+              data-testid="search-exact-show-all"
+              className="mt-2 text-sm font-medium text-indigo-600 hover:underline"
+              onClick={() => onShowAllExact(true)}
+            >
+              {t("showAllExact", { count: result.exact.length })}
+            </button>
+          )}
+        </section>
+      )}
+
+      {result.best && (
+        <section data-testid="search-best-match">
+          <SectionHeader label={t("bestMatch")} />
+          <ul>
+            <ResultCard item={result.best} viewer={viewer} scope={scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={onViewReceipt} />
+          </ul>
+        </section>
+      )}
+
+      {result.groups.map((group) => (
+        <section key={group.year} data-testid={`search-group-${group.year}`}>
+          {!suppressYears && (
+            <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-1 bg-stone-100/95 px-1 py-1 backdrop-blur">
+              <SectionHeader label={String(group.year)} />
+            </div>
+          )}
+          <ul className="space-y-2">
+            {group.items.map((item) => (
+              <ResultCard key={`${item.kind}:${item.id}`} item={item} viewer={viewer} scope={scope} t={t} tStatus={tStatus} formatDate={formatDate} onViewReceipt={onViewReceipt} />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {result.nextCursor && (
+        <button
+          data-testid="search-show-more"
+          className="btn-secondary w-full"
+          onClick={onShowMore}
+        >
+          {t("showMore")}
+        </button>
+      )}
+    </div>
+  );
+});
 
 function mergeGroups(
   a: { year: number; items: Item[] }[],
@@ -803,7 +876,13 @@ function claimHref(
   return null;
 }
 
-function ResultCard({
+/** §7.3: foreign or multi-claim receipt → the in-app viewer. */
+function opensInViewer(item: ReceiptItem, userId: string): boolean {
+  return item.claims.length > 1 || (item.claims.length === 1 && item.ownerId !== userId);
+}
+
+/** Memoized so "Show more" renders the new page, not every page before it. */
+const ResultCard = memo(function ResultCard({
   item,
   viewer,
   scope,
@@ -830,7 +909,7 @@ function ResultCard({
       item.claims.length === 0
         ? `/?open=${item.id}`
         : (singleHref ?? `/api/receipts/${item.id}/file`);
-    const external = item.claims.length > 0 && !singleHref;
+    const external = opensInViewer(item, viewer.userId);
     // Bare YYYY-MM-DD: useDateLabel treats it as a calendar date (no invented
     // midnight instant), so the printed receipt date never shifts a day.
     const purchaseLabel = /^\d{4}-\d{2}-\d{2}$/.test(item.purchaseDate)
@@ -846,7 +925,7 @@ function ResultCard({
           src={
             item.mimeType === "application/pdf"
               ? `/api/receipts/${item.id}/preview?page=1`
-              : `/api/receipts/${item.id}/file`
+              : `/api/receipts/${item.id}/file?thumb=1`
           }
           alt=""
           className="h-16 w-16 shrink-0 rounded-lg object-cover"
@@ -962,5 +1041,4 @@ function ResultCard({
       )}
     </li>
   );
-}
-
+});

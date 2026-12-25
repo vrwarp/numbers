@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { encodeScreenshot } from "@/lib/feedback/capture";
 
 /**
  * Screenshot annotation editor (docs/FEEDBACK_DESIGN.md §5). A canvas over the
@@ -71,6 +72,18 @@ export default function ScreenshotAnnotator({
     }
   }, []);
 
+  // Repainting means re-blitting the full-resolution screenshot plus every
+  // stroke; high-rate pointers fire several moves per frame, so paint once.
+  const frameRef = useRef(0);
+  const scheduleRedraw = () => {
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      redraw();
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+
   // Load the image, size the backing canvas to its natural resolution.
   useEffect(() => {
     const img = new Image();
@@ -134,7 +147,7 @@ export default function ScreenshotAnnotator({
     } else {
       cur.points.push(p);
     }
-    redraw();
+    scheduleRedraw();
   };
 
   const commit = () => {
@@ -168,8 +181,7 @@ export default function ScreenshotAnnotator({
   const done = () => {
     drawingRef.current = null;
     redraw();
-    const url = canvasRef.current?.toDataURL("image/webp", 0.85);
-    if (url) onDone(url);
+    if (canvasRef.current) onDone(encodeScreenshot(canvasRef.current, 0.85));
   };
 
   const toolBtn = (key: Tool, label: string, icon: string) => (

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import type en from "../../messages/en.json";
 import { currentUserId } from "@/auth";
 
@@ -89,6 +91,33 @@ export function apiErrorPayload(err: unknown): { body: object; status: number } 
   return { body: { error: message }, status: 500 };
 }
 
+const gzipAsync = promisify(gzip);
+/** Below this a gzip saves no network packet worth the CPU. */
+const GZIP_MIN_BYTES = 1400;
+
+/** Gzip a JSON response when the client takes it: Next's own compression covers
+ *  pages but skips route handlers, and these lists shrink ~10x. Streams (NDJSON),
+ *  files and anything already encoded pass through untouched. */
+async function compressJson(res: Response): Promise<Response> {
+  if (res.status !== 200 || !res.body || res.headers.has("content-encoding")) return res;
+  if (!/^application\/json\b/i.test(res.headers.get("content-type") ?? "")) return res;
+  let accepts = "";
+  try {
+    accepts = (await headers()).get("accept-encoding") ?? "";
+  } catch {
+    return res; // no request scope: called directly, e.g. from a test
+  }
+  if (!/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i.test(accepts)) return res;
+  const init = { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) };
+  const plain = Buffer.from(await res.arrayBuffer());
+  if (plain.length < GZIP_MIN_BYTES) return new NextResponse(plain, init);
+  const packed = await gzipAsync(plain);
+  init.headers.set("content-encoding", "gzip");
+  init.headers.append("vary", "accept-encoding");
+  init.headers.delete("content-length");
+  return new NextResponse(new Uint8Array(packed), init);
+}
+
 /** Wrap a route handler body, converting ApiError/unknown errors to JSON responses. */
 export async function handleApi<T>(fn: () => Promise<T>): Promise<NextResponse | T> {
   const requestId = await resolveRequestId();
@@ -101,6 +130,7 @@ export async function handleApi<T>(fn: () => Promise<T>): Promise<NextResponse |
     if (res instanceof Response) {
       if (!res.headers.has("cache-control")) res.headers.set("cache-control", "no-store");
       res.headers.set("x-request-id", requestId);
+      return (await compressJson(res)) as typeof res;
     }
     return res;
   } catch (err) {

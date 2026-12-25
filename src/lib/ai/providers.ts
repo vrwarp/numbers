@@ -79,24 +79,42 @@ export async function callProvider(
     : callOpenRouter(apiKey, model, prompt, doc);
 }
 
+/**
+ * Serialize a request body that inlines one base64 document. The document is
+ * spliced in after serializing: base64 never needs JSON escaping, and having
+ * JSON.stringify scan a multi-MB PDF blocks the event loop.
+ */
+function bodyWithDocument(
+  doc: ProviderDocument | undefined,
+  build: (base64: string) => unknown
+): string {
+  const slot = crypto.randomUUID();
+  const json = JSON.stringify(build(slot));
+  const at = doc ? json.indexOf(slot) : -1;
+  return at === -1 ? json : json.slice(0, at) + doc!.base64 + json.slice(at + slot.length);
+}
+
 async function callOpenRouter(
   apiKey: string,
   model: string,
   prompt: string,
   doc?: ProviderDocument
 ): Promise<string> {
-  const content: unknown[] = [{ type: "text", text: prompt }];
-  if (doc) {
-    const dataUri = `data:${doc.mimeType};base64,${doc.base64}`;
-    if (doc.mimeType === "application/pdf") {
-      content.push({
-        type: "file",
-        file: { filename: doc.originalName, file_data: dataUri },
-      });
-    } else {
-      content.push({ type: "image_url", image_url: { url: dataUri } });
+  const requestBody = bodyWithDocument(doc, (base64) => {
+    const content: unknown[] = [{ type: "text", text: prompt }];
+    if (doc) {
+      const dataUri = `data:${doc.mimeType};base64,${base64}`;
+      if (doc.mimeType === "application/pdf") {
+        content.push({
+          type: "file",
+          file: { filename: doc.originalName, file_data: dataUri },
+        });
+      } else {
+        content.push({ type: "image_url", image_url: { url: dataUri } });
+      }
     }
-  }
+    return { model, messages: [{ role: "user", content }], temperature: 0.1 };
+  });
 
   let res: Response;
   try {
@@ -107,11 +125,7 @@ async function callOpenRouter(
         Authorization: `Bearer ${apiKey}`,
         "X-Title": "Numbers",
       },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content }],
-        temperature: 0.1,
-      }),
+      body: requestBody,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "network error";
@@ -148,8 +162,11 @@ async function callGoogle(
   prompt: string,
   doc?: ProviderDocument
 ): Promise<string> {
-  const parts: unknown[] = [{ text: prompt }];
-  if (doc) parts.push({ inline_data: { mime_type: doc.mimeType, data: doc.base64 } });
+  const requestBody = bodyWithDocument(doc, (base64) => {
+    const parts: unknown[] = [{ text: prompt }];
+    if (doc) parts.push({ inline_data: { mime_type: doc.mimeType, data: base64 } });
+    return { contents: [{ role: "user", parts }], generationConfig: { temperature: 0.1 } };
+  });
   let res: Response;
   try {
     res = await fetch(
@@ -160,10 +177,7 @@ async function callGoogle(
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: { temperature: 0.1 },
-        }),
+        body: requestBody,
       }
     );
   } catch (err) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId, handleApi, ApiError } from "@/lib/api";
 
+import { claimTotal, recomputeClaimTotal } from "@/lib/claim-edits";
 import { enqueueClaimEmbeddingDebounced } from "@/lib/embeddings/queue";
 
 export const runtime = "nodejs";
@@ -23,7 +24,10 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
 
     const reimbursement = await prisma.reimbursement.findFirst({
       where: { id, userId },
-      include: { lineItems: true },
+      select: {
+        status: true,
+        lineItems: { select: { id: true, ministry: true, isVerified: true, isExcluded: true } },
+      },
     });
     if (!reimbursement) throw new ApiError(404, "Claim not found", "claimNotFound");
     if (reimbursement.status !== "draft") {
@@ -33,35 +37,35 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     const rows = reimbursement.lineItems.filter(
       (it) => !it.isExcluded && !it.isVerified && it.ministry.trim()
     );
-    if (rows.length > 0) {
-      await prisma.$transaction([
-        prisma.lineItem.updateMany({
-          where: { id: { in: rows.map((r) => r.id) } },
-          data: { isVerified: true },
-        }),
-        prisma.auditEvent.createMany({
-          data: rows.map((r) => ({
-            userId,
-            reimbursementId: id,
-            lineItemId: r.id,
-            action: "update",
-            detail: JSON.stringify({ changes: { isVerified: { from: false, to: true } } }),
-          })),
-        }),
-      ]);
-    }
-
     // Verification doesn't move money, but invariant 5 says every line-item
     // mutation ends with a server-side recompute — keep the habit uniform.
-    const items = await prisma.lineItem.findMany({
-      where: { reimbursementId: id },
-      // Same order as the review GET — the client swaps its rows wholesale.
-      orderBy: { sortOrder: "asc" },
-    });
-    const totalCents = items.reduce((s, it) => (it.isExcluded ? s : s + it.amountCents), 0);
-    await prisma.reimbursement.update({ where: { id }, data: { totalCents } });
+    const [, , totals, items] = await prisma.$transaction([
+      prisma.lineItem.updateMany({
+        where: { id: { in: rows.map((r) => r.id) } },
+        data: { isVerified: true },
+      }),
+      prisma.auditEvent.createMany({
+        data: rows.map((r) => ({
+          userId,
+          reimbursementId: id,
+          lineItemId: r.id,
+          action: "update",
+          detail: JSON.stringify({ changes: { isVerified: { from: false, to: true } } }),
+        })),
+      }),
+      recomputeClaimTotal(id),
+      prisma.lineItem.findMany({
+        where: { reimbursementId: id },
+        // Same order as the review GET — the client swaps its rows wholesale.
+        orderBy: { sortOrder: "asc" },
+      }),
+    ]);
 
     enqueueClaimEmbeddingDebounced(id, userId);
-    return NextResponse.json({ lineItems: items, totalCents, verified: rows.length });
+    return NextResponse.json({
+      lineItems: items,
+      totalCents: claimTotal(totals),
+      verified: rows.length,
+    });
   });
 }

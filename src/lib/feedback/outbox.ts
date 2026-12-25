@@ -47,12 +47,22 @@ export function pendingCount(): number {
   return load().length;
 }
 
+let flushing: Promise<number> | null = null;
+
 /**
  * Try to send every queued item via `send`. Successful and exhausted items are
  * dropped; transient failures stay queued with an incremented try count.
- * Returns the number successfully sent. Never rejects.
+ * Returns the number successfully sent. Never rejects. Overlapping calls (load
+ * + "online" on flaky wifi) share one pass, so a report is never POSTed twice.
  */
-export async function flush(send: (p: FeedbackPayload) => Promise<boolean>): Promise<number> {
+export function flush(send: (p: FeedbackPayload) => Promise<boolean>): Promise<number> {
+  flushing ??= flushOnce(send).finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+async function flushOnce(send: (p: FeedbackPayload) => Promise<boolean>): Promise<number> {
   const items = load();
   if (items.length === 0) return 0;
   const keep: OutboxItem[] = [];
@@ -73,6 +83,8 @@ export async function flush(send: (p: FeedbackPayload) => Promise<boolean>): Pro
     // else: give up silently — an item the server keeps rejecting is not
     // worth nagging the volunteer about.
   }
-  save(keep);
+  // Keep anything enqueued while the sends were in flight.
+  const seen = new Set(items.map((i) => i.id));
+  save([...keep, ...load().filter((i) => !seen.has(i.id))]);
   return sent;
 }

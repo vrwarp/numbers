@@ -39,32 +39,55 @@ function params(occurredAt: Date | undefined, label: string, name?: string): Not
   };
 }
 
-async function createJob(
+type JobInput = {
+  kind: NotificationKind;
+  recipientId: string;
+  targetId: string;
+  dedupeKey: string;
+  payload: NotificationParams;
+};
+
+async function insertJobs(jobs: JobInput[]): Promise<boolean> {
+  try {
+    await prisma.notificationJob.createMany({
+      data: jobs.map((job) => ({
+        userId: job.recipientId,
+        kind: job.kind,
+        category: KIND_SPECS[job.kind].category,
+        targetId: job.targetId,
+        dedupeKey: job.dedupeKey,
+        payloadJson: JSON.stringify(job.payload),
+      })),
+    });
+    return true;
+  } catch (err) {
+    // Unique violation on dedupeKey = replay (reconcile, route retry) → no-op.
+    if (err && typeof err === "object" && "code" in err && (err as { code: string }).code === "P2002") {
+      return false;
+    }
+    throw err;
+  }
+}
+
+/** One INSERT for the whole fan-out. The statement is atomic, so when any row
+ *  is a replay nothing landed — then retry row by row to keep the new ones. */
+async function createJobs(jobs: JobInput[]): Promise<void> {
+  if (jobs.length === 0) return;
+  let created = await insertJobs(jobs);
+  if (!created && jobs.length > 1) {
+    for (const job of jobs) created = (await insertJobs([job])) || created;
+  }
+  if (created) (globalThis as { __notifyWake?: () => void }).__notifyWake?.();
+}
+
+function createJob(
   kind: NotificationKind,
   recipientId: string,
   targetId: string,
   dedupeKey: string,
   payload: NotificationParams
 ): Promise<void> {
-  try {
-    await prisma.notificationJob.create({
-      data: {
-        userId: recipientId,
-        kind,
-        category: KIND_SPECS[kind].category,
-        targetId,
-        dedupeKey,
-        payloadJson: JSON.stringify(payload),
-      },
-    });
-  } catch (err) {
-    // Unique violation on dedupeKey = replay (reconcile, route retry) → no-op.
-    if (err && typeof err === "object" && "code" in err && (err as { code: string }).code === "P2002") {
-      return;
-    }
-    throw err;
-  }
-  (globalThis as { __notifyWake?: () => void }).__notifyWake?.();
+  return createJobs([{ kind, recipientId, targetId, dedupeKey, payload }]);
 }
 
 /** Fire-and-forget wrapper (the embeddings-queue discipline). */
@@ -128,16 +151,17 @@ export function notifyDecision(
         where: { role: { in: ["treasurer", "admin"] }, financePaused: false },
         select: { id: true },
       });
-      for (const { id } of financeDuty) {
-        if (id === actorId || id === opts.reconcilerId) continue;
-        await createJob(
-          "finance-queue",
-          id,
-          claim.id,
-          claimDedupe("finance-queue", claim, id),
-          params(opts.occurredAt, claim.claimEvent)
-        );
-      }
+      await createJobs(
+        financeDuty
+          .filter(({ id }) => id !== actorId && id !== opts.reconcilerId)
+          .map(({ id }) => ({
+            kind: "finance-queue" as const,
+            recipientId: id,
+            targetId: claim.id,
+            dedupeKey: claimDedupe("finance-queue", claim, id),
+            payload: params(opts.occurredAt, claim.claimEvent),
+          }))
+      );
     })()
   );
 }

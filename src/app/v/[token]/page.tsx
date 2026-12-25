@@ -1,4 +1,5 @@
 import VerificationView from "@/components/esign/VerificationView";
+import ScopedMessages from "@/i18n/ScopedMessages";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +10,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function VerifyPage(ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  return <VerificationView token={token} />;
+  return (
+    <ScopedMessages scope="/v/[token]">
+      <VerificationView token={token} />
+    </ScopedMessages>
+  );
 }
